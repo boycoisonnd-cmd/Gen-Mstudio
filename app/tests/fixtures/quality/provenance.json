@@ -1,0 +1,20 @@
+[
+  {
+    "file": "lena.jpg",
+    "url": "https://raw.githubusercontent.com/opencv/opencv/4.x/samples/data/lena.jpg",
+    "sha256": "7de7ed51a1594fff247f4cae2301eceacf5313d6011e37b4a4c8733f7bb72c07",
+    "purpose": "Controlled public sample for local inference regression; not application user media"
+  },
+  {
+    "file": "fangjun-test-sr-1.wav",
+    "url": "https://raw.githubusercontent.com/csukuangfj/sr-data/main/test/fangjun-test-sr-1.wav",
+    "sha256": "9175e523081bf6a630ce72a55b05f92148eaafaf58cbbbe743686cd81c50848e",
+    "purpose": "Controlled public sample for local inference regression; not application user media"
+  },
+  {
+    "file": "leijun-test-sr-1.wav",
+    "url": "https://raw.githubusercontent.com/csukuangfj/sr-data/main/test/leijun-test-sr-1.wav",
+    "sha256": "36cda04ee4d10e38095de73b77c99e8e7c54347232967a9cde4cf54f7d496bab",
+    "purpose": "Controlled public sample for local inference regression; not application user media"
+  }
+]

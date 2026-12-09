@@ -1,0 +1,11 @@
+{
+  "name": "wespeaker",
+  "filename": "wespeaker_en_voxceleb_resnet34.onnx",
+  "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx",
+  "sha256": "5ef208a9da1453335308a6b6f4e6dfbd7e183a38b604de0a57664f45d257fe94",
+  "bytes": 26534365,
+  "license": "CC-BY-4.0",
+  "source": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models",
+  "downloaded_at": 1795437042.066533,
+  "verified": true
+}

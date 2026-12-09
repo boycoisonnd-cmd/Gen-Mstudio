@@ -1,0 +1,23 @@
+# Large local ONNX models (download via app/tools/install_models.py)
+/app/src/gen_mstudio/resources/models/**/*.onnx
+
+# Python & build artifacts
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/*.egg-info/
+**/dist/
+**/build/
+
+# OS & local secrets/runtime data
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+*.log
+*.db
+*.db-wal
+*.db-shm
+.credentials.key
+ui-session.key

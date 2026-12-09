@@ -1,0 +1,1604 @@
+{
+  "classification": "static-schema-strings",
+  "method": "Lexically parse CREATE/ALTER strings; no SQLite or target execution. Dynamic SQL fragments retained without invented table names.",
+  "statements": [
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS auto_runs (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    product_id TEXT,\n    title TEXT,\n    project_id INTEGER,\n    target INTEGER,\n    ratio TEXT,\n    status TEXT,                 \n    prompts INTEGER DEFAULT 0,\n    message TEXT DEFAULT '',\n    account_id INTEGER,\n    created_at REAL,\n    finished_at REAL\n)",
+      "source": {
+        "module": "musestudio.autorun",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\autorun.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 11
+      },
+      "sha256_utf8": "56d289b997e7904f1e9d08e5777c7d490de342df3a15a7f9499442ee1cec3bc3",
+      "kind": "create-table",
+      "table": "auto_runs",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "product_id",
+          "declared_type": "TEXT",
+          "raw_definition": "product_id TEXT"
+        },
+        {
+          "name": "title",
+          "declared_type": "TEXT",
+          "raw_definition": "title TEXT"
+        },
+        {
+          "name": "project_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "project_id INTEGER"
+        },
+        {
+          "name": "target",
+          "declared_type": "INTEGER",
+          "raw_definition": "target INTEGER"
+        },
+        {
+          "name": "ratio",
+          "declared_type": "TEXT",
+          "raw_definition": "ratio TEXT"
+        },
+        {
+          "name": "status",
+          "declared_type": "TEXT",
+          "raw_definition": "status TEXT"
+        },
+        {
+          "name": "prompts",
+          "declared_type": "INTEGER",
+          "raw_definition": "prompts INTEGER DEFAULT 0"
+        },
+        {
+          "name": "message",
+          "declared_type": "TEXT",
+          "raw_definition": "message TEXT DEFAULT ''"
+        },
+        {
+          "name": "account_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "account_id INTEGER"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        },
+        {
+          "name": "finished_at",
+          "declared_type": "REAL",
+          "raw_definition": "finished_at REAL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "ALTER TABLE auto_runs ADD COLUMN style TEXT DEFAULT ''",
+      "source": {
+        "module": "musestudio.autorun",
+        "qualname": "AutoRunner.__init__",
+        "source_filename": "musestudio\\autorun.py",
+        "firstlineno": 61,
+        "code_const_path": [
+          12,
+          2
+        ],
+        "constant_index": 2
+      },
+      "sha256_utf8": "f8613204dd0221c47a0b7f89253f8ba3e628b4b176b585135bbc54e75b2eadcf",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS projects (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    name TEXT NOT NULL,\n    created_at REAL\n)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "10d1c05360bd2d1635744458cee9b86bd63b8a6c5a2e4f5dfbded6b3e55fc9a0",
+      "kind": "create-table",
+      "table": "projects",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT NOT NULL"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS tasks (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    project_id INTEGER NOT NULL,\n    stt INTEGER NOT NULL,\n    name TEXT,\n    type TEXT NOT NULL,              \n    prompt TEXT,\n    ratio TEXT,\n    count INTEGER DEFAULT 1,\n    refs TEXT DEFAULT '[]',\n    status TEXT DEFAULT 'draft',     \n    progress INTEGER DEFAULT 0,\n    message TEXT DEFAULT '',\n    account_id INTEGER,\n    thread_url TEXT,\n    outputs TEXT DEFAULT '[]',\n    error TEXT,\n    attempts INTEGER DEFAULT 0,\n    created_at REAL,\n    updated_at REAL,\n    started_at REAL,\n    finished_at REAL\n)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "8b42b82ae07997eedf99cd5fdd8d05f27455440da54f0dd81e8e8d54ee6a86e7",
+      "kind": "create-table",
+      "table": "tasks",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "project_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "project_id INTEGER NOT NULL"
+        },
+        {
+          "name": "stt",
+          "declared_type": "INTEGER",
+          "raw_definition": "stt INTEGER NOT NULL"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "type",
+          "declared_type": "TEXT",
+          "raw_definition": "type TEXT NOT NULL"
+        },
+        {
+          "name": "prompt",
+          "declared_type": "TEXT",
+          "raw_definition": "prompt TEXT"
+        },
+        {
+          "name": "ratio",
+          "declared_type": "TEXT",
+          "raw_definition": "ratio TEXT"
+        },
+        {
+          "name": "count",
+          "declared_type": "INTEGER",
+          "raw_definition": "count INTEGER DEFAULT 1"
+        },
+        {
+          "name": "refs",
+          "declared_type": "TEXT",
+          "raw_definition": "refs TEXT DEFAULT '[]'"
+        },
+        {
+          "name": "status",
+          "declared_type": "TEXT",
+          "raw_definition": "status TEXT DEFAULT 'draft'"
+        },
+        {
+          "name": "progress",
+          "declared_type": "INTEGER",
+          "raw_definition": "progress INTEGER DEFAULT 0"
+        },
+        {
+          "name": "message",
+          "declared_type": "TEXT",
+          "raw_definition": "message TEXT DEFAULT ''"
+        },
+        {
+          "name": "account_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "account_id INTEGER"
+        },
+        {
+          "name": "thread_url",
+          "declared_type": "TEXT",
+          "raw_definition": "thread_url TEXT"
+        },
+        {
+          "name": "outputs",
+          "declared_type": "TEXT",
+          "raw_definition": "outputs TEXT DEFAULT '[]'"
+        },
+        {
+          "name": "error",
+          "declared_type": "TEXT",
+          "raw_definition": "error TEXT"
+        },
+        {
+          "name": "attempts",
+          "declared_type": "INTEGER",
+          "raw_definition": "attempts INTEGER DEFAULT 0"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        },
+        {
+          "name": "updated_at",
+          "declared_type": "REAL",
+          "raw_definition": "updated_at REAL"
+        },
+        {
+          "name": "started_at",
+          "declared_type": "REAL",
+          "raw_definition": "started_at REAL"
+        },
+        {
+          "name": "finished_at",
+          "declared_type": "REAL",
+          "raw_definition": "finished_at REAL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "f459d56a8aeaafd73f239a1b6cf6d51964c77b8224ac5a13a1395ba6de0df580",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "3e6d31b801c91ccd751eb4c9f176de33b69196268985197734d230dffaab8bc0",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS accounts (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    stt INTEGER,\n    name TEXT,\n    email TEXT,\n    password TEXT,\n    note TEXT,\n    enabled INTEGER DEFAULT 1,\n    img_threads INTEGER DEFAULT 5,\n    vid_threads INTEGER DEFAULT 5,\n    proxy_id INTEGER,\n    cookie_status TEXT DEFAULT 'unknown',   \n    cookie_count INTEGER DEFAULT 0,\n    cookie_checked_at REAL,\n    viewer_id TEXT,\n    quota_percent REAL,\n    quota_reset TEXT,\n    quota_text TEXT,\n    quota_checked_at REAL,\n    quota_exhausted INTEGER DEFAULT 0,\n    stats_done INTEGER DEFAULT 0,\n    stats_error INTEGER DEFAULT 0,\n    profile_path TEXT,\n    created_at REAL\n)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "5def96b7b0879815954757bc320daa26ba7ebc57f73c279cb8639fd1bff87534",
+      "kind": "create-table",
+      "table": "accounts",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "stt",
+          "declared_type": "INTEGER",
+          "raw_definition": "stt INTEGER"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "email",
+          "declared_type": "TEXT",
+          "raw_definition": "email TEXT"
+        },
+        {
+          "name": "password",
+          "declared_type": "TEXT",
+          "raw_definition": "password TEXT"
+        },
+        {
+          "name": "note",
+          "declared_type": "TEXT",
+          "raw_definition": "note TEXT"
+        },
+        {
+          "name": "enabled",
+          "declared_type": "INTEGER",
+          "raw_definition": "enabled INTEGER DEFAULT 1"
+        },
+        {
+          "name": "img_threads",
+          "declared_type": "INTEGER",
+          "raw_definition": "img_threads INTEGER DEFAULT 5"
+        },
+        {
+          "name": "vid_threads",
+          "declared_type": "INTEGER",
+          "raw_definition": "vid_threads INTEGER DEFAULT 5"
+        },
+        {
+          "name": "proxy_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "proxy_id INTEGER"
+        },
+        {
+          "name": "cookie_status",
+          "declared_type": "TEXT",
+          "raw_definition": "cookie_status TEXT DEFAULT 'unknown'"
+        },
+        {
+          "name": "cookie_count",
+          "declared_type": "INTEGER",
+          "raw_definition": "cookie_count INTEGER DEFAULT 0"
+        },
+        {
+          "name": "cookie_checked_at",
+          "declared_type": "REAL",
+          "raw_definition": "cookie_checked_at REAL"
+        },
+        {
+          "name": "viewer_id",
+          "declared_type": "TEXT",
+          "raw_definition": "viewer_id TEXT"
+        },
+        {
+          "name": "quota_percent",
+          "declared_type": "REAL",
+          "raw_definition": "quota_percent REAL"
+        },
+        {
+          "name": "quota_reset",
+          "declared_type": "TEXT",
+          "raw_definition": "quota_reset TEXT"
+        },
+        {
+          "name": "quota_text",
+          "declared_type": "TEXT",
+          "raw_definition": "quota_text TEXT"
+        },
+        {
+          "name": "quota_checked_at",
+          "declared_type": "REAL",
+          "raw_definition": "quota_checked_at REAL"
+        },
+        {
+          "name": "quota_exhausted",
+          "declared_type": "INTEGER",
+          "raw_definition": "quota_exhausted INTEGER DEFAULT 0"
+        },
+        {
+          "name": "stats_done",
+          "declared_type": "INTEGER",
+          "raw_definition": "stats_done INTEGER DEFAULT 0"
+        },
+        {
+          "name": "stats_error",
+          "declared_type": "INTEGER",
+          "raw_definition": "stats_error INTEGER DEFAULT 0"
+        },
+        {
+          "name": "profile_path",
+          "declared_type": "TEXT",
+          "raw_definition": "profile_path TEXT"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS proxies (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    name TEXT,\n    raw TEXT,\n    scheme TEXT,\n    host TEXT,\n    port INTEGER,\n    username TEXT,\n    password TEXT,\n    status TEXT DEFAULT 'unknown',   \n    ip TEXT,\n    latency_ms INTEGER,\n    checked_at REAL\n)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "5dcd91363404a1ed31ff7300d13ad2caff1c905e9278fd5cbdc5673b8294cd25",
+      "kind": "create-table",
+      "table": "proxies",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "raw",
+          "declared_type": "TEXT",
+          "raw_definition": "raw TEXT"
+        },
+        {
+          "name": "scheme",
+          "declared_type": "TEXT",
+          "raw_definition": "scheme TEXT"
+        },
+        {
+          "name": "host",
+          "declared_type": "TEXT",
+          "raw_definition": "host TEXT"
+        },
+        {
+          "name": "port",
+          "declared_type": "INTEGER",
+          "raw_definition": "port INTEGER"
+        },
+        {
+          "name": "username",
+          "declared_type": "TEXT",
+          "raw_definition": "username TEXT"
+        },
+        {
+          "name": "password",
+          "declared_type": "TEXT",
+          "raw_definition": "password TEXT"
+        },
+        {
+          "name": "status",
+          "declared_type": "TEXT",
+          "raw_definition": "status TEXT DEFAULT 'unknown'"
+        },
+        {
+          "name": "ip",
+          "declared_type": "TEXT",
+          "raw_definition": "ip TEXT"
+        },
+        {
+          "name": "latency_ms",
+          "declared_type": "INTEGER",
+          "raw_definition": "latency_ms INTEGER"
+        },
+        {
+          "name": "checked_at",
+          "declared_type": "REAL",
+          "raw_definition": "checked_at REAL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS settings (\n    key TEXT PRIMARY KEY,\n    value TEXT\n)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "8ca656bb6bbc9956b25a3755ddda06a6d58557d743a5f8bc8cccdaab58526531",
+      "kind": "create-table",
+      "table": "settings",
+      "columns": [
+        {
+          "name": "key",
+          "declared_type": "TEXT",
+          "raw_definition": "key TEXT PRIMARY KEY"
+        },
+        {
+          "name": "value",
+          "declared_type": "TEXT",
+          "raw_definition": "value TEXT"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS merges (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    project_id INTEGER,\n    name TEXT,\n    path TEXT NOT NULL,\n    task_ids TEXT DEFAULT '[]',     \n    clips INTEGER DEFAULT 0,\n    duration REAL,\n    w INTEGER,\n    h INTEGER,\n    size INTEGER,\n    mode TEXT,                      \n    created_at REAL\n)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "038e028bed55a3e6225db56050424cf3e114040f212cce7d318458c378495ca4",
+      "kind": "create-table",
+      "table": "merges",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "project_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "project_id INTEGER"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "path",
+          "declared_type": "TEXT",
+          "raw_definition": "path TEXT NOT NULL"
+        },
+        {
+          "name": "task_ids",
+          "declared_type": "TEXT",
+          "raw_definition": "task_ids TEXT DEFAULT '[]'"
+        },
+        {
+          "name": "clips",
+          "declared_type": "INTEGER",
+          "raw_definition": "clips INTEGER DEFAULT 0"
+        },
+        {
+          "name": "duration",
+          "declared_type": "REAL",
+          "raw_definition": "duration REAL"
+        },
+        {
+          "name": "w",
+          "declared_type": "INTEGER",
+          "raw_definition": "w INTEGER"
+        },
+        {
+          "name": "h",
+          "declared_type": "INTEGER",
+          "raw_definition": "h INTEGER"
+        },
+        {
+          "name": "size",
+          "declared_type": "INTEGER",
+          "raw_definition": "size INTEGER"
+        },
+        {
+          "name": "mode",
+          "declared_type": "TEXT",
+          "raw_definition": "mode TEXT"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE INDEX IF NOT EXISTS idx_merges_project ON merges(project_id)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "c3910caa1ff8269d7e9b348883c6b916fdf6cf10615c4613803f827e03713002",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS gen_log (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    account_id INTEGER NOT NULL,\n    kind TEXT NOT NULL,             \n    n INTEGER DEFAULT 1,\n    task_id INTEGER,\n    ts REAL NOT NULL\n)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "b23a66f8ed0168986507e6d230eb7387ef7c0073b03453c39f048b61c9efc4bd",
+      "kind": "create-table",
+      "table": "gen_log",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "account_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "account_id INTEGER NOT NULL"
+        },
+        {
+          "name": "kind",
+          "declared_type": "TEXT",
+          "raw_definition": "kind TEXT NOT NULL"
+        },
+        {
+          "name": "n",
+          "declared_type": "INTEGER",
+          "raw_definition": "n INTEGER DEFAULT 1"
+        },
+        {
+          "name": "task_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "task_id INTEGER"
+        },
+        {
+          "name": "ts",
+          "declared_type": "REAL",
+          "raw_definition": "ts REAL NOT NULL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE INDEX IF NOT EXISTS idx_gen_log_acc ON gen_log(account_id, kind, ts)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "b33281e42f824d906cdb43ec9fe7791806b5a6cae24b51691b8b0e209d96a72c",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "CREATE INDEX IF NOT EXISTS idx_gen_log_ts ON gen_log(ts)",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 14
+      },
+      "sha256_utf8": "8a21bf5e984bf85dd2c1e1e314bcc7adc01dcbd3695d122a35d268d91b084152",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "ALTER TABLE tasks ADD COLUMN style TEXT DEFAULT ''",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "DB._migrate",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 225,
+        "code_const_path": [
+          18,
+          3
+        ],
+        "constant_index": 2
+      },
+      "sha256_utf8": "e5e49b85a24b93c4fda26cb28b5775672524300b39815aaf5a63ec0d9422c3bf",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "ALTER TABLE accounts ADD COLUMN profile_path TEXT",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "DB._migrate",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 225,
+        "code_const_path": [
+          18,
+          3
+        ],
+        "constant_index": 5
+      },
+      "sha256_utf8": "55c66f4244a647bc21814bf97f61777fd5e26171b650813773f062917ddf4afa",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "ALTER TABLE accounts ADD COLUMN",
+      "source": {
+        "module": "musestudio.db",
+        "qualname": "DB._migrate",
+        "source_filename": "musestudio\\db.py",
+        "firstlineno": 225,
+        "code_const_path": [
+          18,
+          3
+        ],
+        "constant_index": 6
+      },
+      "sha256_utf8": "42a42be330a3b1035268412fad7cd76bb10489d9d113d838fdab040496af012f",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS dub_projects (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    name TEXT, project_id INTEGER, video_path TEXT, settings TEXT, data TEXT,\n    status TEXT, progress REAL DEFAULT 0, message TEXT, account_id INTEGER,\n    created_at REAL, updated_at REAL\n)",
+      "source": {
+        "module": "musestudio.dubstudio",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\dubstudio.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 27
+      },
+      "sha256_utf8": "abf748bf9ed63deab3137e43bdbdd6e7c82daea0316dad1b9a9fc0819d53ede0",
+      "kind": "create-table",
+      "table": "dub_projects",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "project_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "project_id INTEGER"
+        },
+        {
+          "name": "video_path",
+          "declared_type": "TEXT",
+          "raw_definition": "video_path TEXT"
+        },
+        {
+          "name": "settings",
+          "declared_type": "TEXT",
+          "raw_definition": "settings TEXT"
+        },
+        {
+          "name": "data",
+          "declared_type": "TEXT",
+          "raw_definition": "data TEXT"
+        },
+        {
+          "name": "status",
+          "declared_type": "TEXT",
+          "raw_definition": "status TEXT"
+        },
+        {
+          "name": "progress",
+          "declared_type": "REAL",
+          "raw_definition": "progress REAL DEFAULT 0"
+        },
+        {
+          "name": "message",
+          "declared_type": "TEXT",
+          "raw_definition": "message TEXT"
+        },
+        {
+          "name": "account_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "account_id INTEGER"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        },
+        {
+          "name": "updated_at",
+          "declared_type": "REAL",
+          "raw_definition": "updated_at REAL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "ALTER TABLE film_projects ADD COLUMN",
+      "source": {
+        "module": "musestudio.filmstudio",
+        "qualname": "FilmStudio.__init__",
+        "source_filename": "musestudio\\filmstudio.py",
+        "firstlineno": 782,
+        "code_const_path": [
+          209,
+          10
+        ],
+        "constant_index": 2
+      },
+      "sha256_utf8": "36912feda1c9bc64cd2246e9fb4d8f4be1cfbf45611d8e07fb0e3e003f3d9b6d",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS market_items (\n    product_id TEXT PRIMARY KEY,\n    title TEXT, description TEXT, category TEXT, category_id TEXT, topic TEXT,\n    price INTEGER, original_price INTEGER, image TEXT, demo_video_url TEXT, featured INTEGER DEFAULT 0,\n    updated TEXT, sort INTEGER DEFAULT 0,\n    owned INTEGER DEFAULT 0, delivery_url TEXT, delivery_kind TEXT,\n    prompt TEXT, prompt_fetched_at REAL, listed INTEGER DEFAULT 1\n)",
+      "source": {
+        "module": "musestudio.market",
+        "qualname": "MarketStore.__init__",
+        "source_filename": "musestudio\\market.py",
+        "firstlineno": 246,
+        "code_const_path": [
+          37,
+          1
+        ],
+        "constant_index": 0
+      },
+      "sha256_utf8": "6facb644dd3109f17b9d4bccb08ed177a8e6a0b071a08fb34ecd11877fce0bd3",
+      "kind": "create-table",
+      "table": "market_items",
+      "columns": [
+        {
+          "name": "product_id",
+          "declared_type": "TEXT",
+          "raw_definition": "product_id TEXT PRIMARY KEY"
+        },
+        {
+          "name": "title",
+          "declared_type": "TEXT",
+          "raw_definition": "title TEXT"
+        },
+        {
+          "name": "description",
+          "declared_type": "TEXT",
+          "raw_definition": "description TEXT"
+        },
+        {
+          "name": "category",
+          "declared_type": "TEXT",
+          "raw_definition": "category TEXT"
+        },
+        {
+          "name": "category_id",
+          "declared_type": "TEXT",
+          "raw_definition": "category_id TEXT"
+        },
+        {
+          "name": "topic",
+          "declared_type": "TEXT",
+          "raw_definition": "topic TEXT"
+        },
+        {
+          "name": "price",
+          "declared_type": "INTEGER",
+          "raw_definition": "price INTEGER"
+        },
+        {
+          "name": "original_price",
+          "declared_type": "INTEGER",
+          "raw_definition": "original_price INTEGER"
+        },
+        {
+          "name": "image",
+          "declared_type": "TEXT",
+          "raw_definition": "image TEXT"
+        },
+        {
+          "name": "demo_video_url",
+          "declared_type": "TEXT",
+          "raw_definition": "demo_video_url TEXT"
+        },
+        {
+          "name": "featured",
+          "declared_type": "INTEGER",
+          "raw_definition": "featured INTEGER DEFAULT 0"
+        },
+        {
+          "name": "updated",
+          "declared_type": "TEXT",
+          "raw_definition": "updated TEXT"
+        },
+        {
+          "name": "sort",
+          "declared_type": "INTEGER",
+          "raw_definition": "sort INTEGER DEFAULT 0"
+        },
+        {
+          "name": "owned",
+          "declared_type": "INTEGER",
+          "raw_definition": "owned INTEGER DEFAULT 0"
+        },
+        {
+          "name": "delivery_url",
+          "declared_type": "TEXT",
+          "raw_definition": "delivery_url TEXT"
+        },
+        {
+          "name": "delivery_kind",
+          "declared_type": "TEXT",
+          "raw_definition": "delivery_kind TEXT"
+        },
+        {
+          "name": "prompt",
+          "declared_type": "TEXT",
+          "raw_definition": "prompt TEXT"
+        },
+        {
+          "name": "prompt_fetched_at",
+          "declared_type": "REAL",
+          "raw_definition": "prompt_fetched_at REAL"
+        },
+        {
+          "name": "listed",
+          "declared_type": "INTEGER",
+          "raw_definition": "listed INTEGER DEFAULT 1"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS market_kv (key TEXT PRIMARY KEY, value TEXT)",
+      "source": {
+        "module": "musestudio.market",
+        "qualname": "MarketStore.__init__",
+        "source_filename": "musestudio\\market.py",
+        "firstlineno": 246,
+        "code_const_path": [
+          37,
+          1
+        ],
+        "constant_index": 0
+      },
+      "sha256_utf8": "9ecbe8692e5e736faa1c6c689cddc86f0b1ebe1d1c1bfe662f2803080186b60f",
+      "kind": "create-table",
+      "table": "market_kv",
+      "columns": [
+        {
+          "name": "key",
+          "declared_type": "TEXT",
+          "raw_definition": "key TEXT PRIMARY KEY"
+        },
+        {
+          "name": "value",
+          "declared_type": "TEXT",
+          "raw_definition": "value TEXT"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "ALTER TABLE projects ADD COLUMN out_dir TEXT",
+      "source": {
+        "module": "musestudio.outdirs",
+        "qualname": "_ensure_column",
+        "source_filename": "musestudio\\outdirs.py",
+        "firstlineno": 67,
+        "code_const_path": [
+          33
+        ],
+        "constant_index": 2
+      },
+      "sha256_utf8": "c024458b7a7cb64bdefaf9dae8080598a23bdfcb29ecd8b29884c77707b193c0",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS srt_projects (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    name TEXT, project_id INTEGER, srt_name TEXT,\n    cues TEXT, settings TEXT, bible TEXT, shots TEXT,\n    status TEXT,                 \n                                 \n    message TEXT DEFAULT '', progress REAL DEFAULT 0,\n    video_path TEXT, merge_id INTEGER, account_id INTEGER,\n    created_at REAL, updated_at REAL\n)",
+      "source": {
+        "module": "musestudio.srtvideo",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\srtvideo.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 113
+      },
+      "sha256_utf8": "db9b75878940fb442674acbbdd21213e4c6b7b5103e7c2d958cb965d1c292409",
+      "kind": "create-table",
+      "table": "srt_projects",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "project_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "project_id INTEGER"
+        },
+        {
+          "name": "srt_name",
+          "declared_type": "TEXT",
+          "raw_definition": "srt_name TEXT"
+        },
+        {
+          "name": "cues",
+          "declared_type": "TEXT",
+          "raw_definition": "cues TEXT"
+        },
+        {
+          "name": "settings",
+          "declared_type": "TEXT",
+          "raw_definition": "settings TEXT"
+        },
+        {
+          "name": "bible",
+          "declared_type": "TEXT",
+          "raw_definition": "bible TEXT"
+        },
+        {
+          "name": "shots",
+          "declared_type": "TEXT",
+          "raw_definition": "shots TEXT"
+        },
+        {
+          "name": "status",
+          "declared_type": "TEXT",
+          "raw_definition": "status TEXT"
+        },
+        {
+          "name": "message",
+          "declared_type": "TEXT",
+          "raw_definition": "message TEXT DEFAULT ''"
+        },
+        {
+          "name": "progress",
+          "declared_type": "REAL",
+          "raw_definition": "progress REAL DEFAULT 0"
+        },
+        {
+          "name": "video_path",
+          "declared_type": "TEXT",
+          "raw_definition": "video_path TEXT"
+        },
+        {
+          "name": "merge_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "merge_id INTEGER"
+        },
+        {
+          "name": "account_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "account_id INTEGER"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        },
+        {
+          "name": "updated_at",
+          "declared_type": "REAL",
+          "raw_definition": "updated_at REAL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "ALTER TABLE",
+      "source": {
+        "module": "musestudio.srtvideo",
+        "qualname": "SrtStudio.__init__",
+        "source_filename": "musestudio\\srtvideo.py",
+        "firstlineno": 390,
+        "code_const_path": [
+          168,
+          11
+        ],
+        "constant_index": 4
+      },
+      "sha256_utf8": "18fe2016fea59dc69f3d1391d957282b50f5f93674e668ed7abfb5703f02f573",
+      "kind": "index-or-migration-or-dynamic-fragment"
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS studio_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, sid INTEGER NOT NULL, pos REAL NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', added_at REAL, started_at REAL, note TEXT DEFAULT '')",
+      "source": {
+        "module": "musestudio.studioqueue",
+        "qualname": "StudioQueue.__init__",
+        "source_filename": "musestudio\\studioqueue.py",
+        "firstlineno": 26,
+        "code_const_path": [
+          6,
+          1
+        ],
+        "constant_index": 0
+      },
+      "sha256_utf8": "9668f335d8a1bbe966cd8c57a7b7cacadac071f0b4bd81465d2a6754ed383c92",
+      "kind": "create-table",
+      "table": "studio_queue",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "kind",
+          "declared_type": "TEXT",
+          "raw_definition": "kind TEXT NOT NULL"
+        },
+        {
+          "name": "sid",
+          "declared_type": "INTEGER",
+          "raw_definition": "sid INTEGER NOT NULL"
+        },
+        {
+          "name": "pos",
+          "declared_type": "REAL",
+          "raw_definition": "pos REAL NOT NULL"
+        },
+        {
+          "name": "state",
+          "declared_type": "TEXT",
+          "raw_definition": "state TEXT NOT NULL DEFAULT 'waiting'"
+        },
+        {
+          "name": "added_at",
+          "declared_type": "REAL",
+          "raw_definition": "added_at REAL"
+        },
+        {
+          "name": "started_at",
+          "declared_type": "REAL",
+          "raw_definition": "started_at REAL"
+        },
+        {
+          "name": "note",
+          "declared_type": "TEXT",
+          "raw_definition": "note TEXT DEFAULT ''"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS style_library (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    name TEXT,\n    source TEXT,\n    source_kind TEXT,             \n    status TEXT,                  \n    message TEXT DEFAULT '',\n    progress INTEGER DEFAULT 0,\n    label TEXT DEFAULT '',\n    style TEXT DEFAULT '',        \n    summary_vi TEXT DEFAULT '',\n    details TEXT DEFAULT '{}',    \n    images TEXT DEFAULT '[]',     \n    duration REAL,\n    account_id INTEGER,\n    created_at REAL,\n    updated_at REAL\n)",
+      "source": {
+        "module": "musestudio.stylelib",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\stylelib.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 17
+      },
+      "sha256_utf8": "a08de8b14c50087271872181184a7e80d07057408315a3d1205f380474a061d6",
+      "kind": "create-table",
+      "table": "style_library",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "source",
+          "declared_type": "TEXT",
+          "raw_definition": "source TEXT"
+        },
+        {
+          "name": "source_kind",
+          "declared_type": "TEXT",
+          "raw_definition": "source_kind TEXT"
+        },
+        {
+          "name": "status",
+          "declared_type": "TEXT",
+          "raw_definition": "status TEXT"
+        },
+        {
+          "name": "message",
+          "declared_type": "TEXT",
+          "raw_definition": "message TEXT DEFAULT ''"
+        },
+        {
+          "name": "progress",
+          "declared_type": "INTEGER",
+          "raw_definition": "progress INTEGER DEFAULT 0"
+        },
+        {
+          "name": "label",
+          "declared_type": "TEXT",
+          "raw_definition": "label TEXT DEFAULT ''"
+        },
+        {
+          "name": "style",
+          "declared_type": "TEXT",
+          "raw_definition": "style TEXT DEFAULT ''"
+        },
+        {
+          "name": "summary_vi",
+          "declared_type": "TEXT",
+          "raw_definition": "summary_vi TEXT DEFAULT ''"
+        },
+        {
+          "name": "details",
+          "declared_type": "TEXT",
+          "raw_definition": "details TEXT DEFAULT '{}'"
+        },
+        {
+          "name": "images",
+          "declared_type": "TEXT",
+          "raw_definition": "images TEXT DEFAULT '[]'"
+        },
+        {
+          "name": "duration",
+          "declared_type": "REAL",
+          "raw_definition": "duration REAL"
+        },
+        {
+          "name": "account_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "account_id INTEGER"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        },
+        {
+          "name": "updated_at",
+          "declared_type": "REAL",
+          "raw_definition": "updated_at REAL"
+        }
+      ],
+      "constraints": []
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS film_projects (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    name TEXT, project_id INTEGER, srt_name TEXT,\n    cues TEXT, settings TEXT, bible TEXT, shots TEXT,\n    status TEXT,                 \n                                 \n    message TEXT DEFAULT '', progress REAL DEFAULT 0,\n    video_path TEXT, merge_id INTEGER, account_id INTEGER,\n    created_at REAL, updated_at REAL\n)",
+      "source": {
+        "module": "musestudio.srtvideo",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\srtvideo.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 113
+      },
+      "sha256_utf8": "22e66acb5f5e109adfec039266793723ba18ebfa61a29f9376681fdb373f3c26",
+      "kind": "create-table",
+      "table": "film_projects",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "project_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "project_id INTEGER"
+        },
+        {
+          "name": "srt_name",
+          "declared_type": "TEXT",
+          "raw_definition": "srt_name TEXT"
+        },
+        {
+          "name": "cues",
+          "declared_type": "TEXT",
+          "raw_definition": "cues TEXT"
+        },
+        {
+          "name": "settings",
+          "declared_type": "TEXT",
+          "raw_definition": "settings TEXT"
+        },
+        {
+          "name": "bible",
+          "declared_type": "TEXT",
+          "raw_definition": "bible TEXT"
+        },
+        {
+          "name": "shots",
+          "declared_type": "TEXT",
+          "raw_definition": "shots TEXT"
+        },
+        {
+          "name": "status",
+          "declared_type": "TEXT",
+          "raw_definition": "status TEXT"
+        },
+        {
+          "name": "message",
+          "declared_type": "TEXT",
+          "raw_definition": "message TEXT DEFAULT ''"
+        },
+        {
+          "name": "progress",
+          "declared_type": "REAL",
+          "raw_definition": "progress REAL DEFAULT 0"
+        },
+        {
+          "name": "video_path",
+          "declared_type": "TEXT",
+          "raw_definition": "video_path TEXT"
+        },
+        {
+          "name": "merge_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "merge_id INTEGER"
+        },
+        {
+          "name": "account_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "account_id INTEGER"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        },
+        {
+          "name": "updated_at",
+          "declared_type": "REAL",
+          "raw_definition": "updated_at REAL"
+        }
+      ],
+      "constraints": [],
+      "classification": "derived-table-instantiation",
+      "derivation": {
+        "template_source": {
+          "module": "musestudio.srtvideo",
+          "qualname": "<module>",
+          "source_filename": "musestudio\\srtvideo.py",
+          "firstlineno": 1,
+          "code_const_path": [],
+          "constant_index": 113
+        },
+        "table_assignment_source": {
+          "module": "musestudio.filmstudio",
+          "qualname": "FilmStudio",
+          "source_filename": "musestudio\\filmstudio.py",
+          "firstlineno": 770,
+          "code_const_path": []
+        },
+        "table_assignment_offset": 16,
+        "operation": "SrtStudio.__init__: SCHEMA.replace(srt_projects, self.TABLE) through subclass constructor chain"
+      }
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS aff_projects (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    name TEXT, project_id INTEGER, srt_name TEXT,\n    cues TEXT, settings TEXT, bible TEXT, shots TEXT,\n    status TEXT,                 \n                                 \n    message TEXT DEFAULT '', progress REAL DEFAULT 0,\n    video_path TEXT, merge_id INTEGER, account_id INTEGER,\n    created_at REAL, updated_at REAL\n)",
+      "source": {
+        "module": "musestudio.srtvideo",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\srtvideo.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 113
+      },
+      "sha256_utf8": "7e3f7eccaa15a6dca7123b36c7399934963c000c85c0e1d44105ec7426e983ef",
+      "kind": "create-table",
+      "table": "aff_projects",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "project_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "project_id INTEGER"
+        },
+        {
+          "name": "srt_name",
+          "declared_type": "TEXT",
+          "raw_definition": "srt_name TEXT"
+        },
+        {
+          "name": "cues",
+          "declared_type": "TEXT",
+          "raw_definition": "cues TEXT"
+        },
+        {
+          "name": "settings",
+          "declared_type": "TEXT",
+          "raw_definition": "settings TEXT"
+        },
+        {
+          "name": "bible",
+          "declared_type": "TEXT",
+          "raw_definition": "bible TEXT"
+        },
+        {
+          "name": "shots",
+          "declared_type": "TEXT",
+          "raw_definition": "shots TEXT"
+        },
+        {
+          "name": "status",
+          "declared_type": "TEXT",
+          "raw_definition": "status TEXT"
+        },
+        {
+          "name": "message",
+          "declared_type": "TEXT",
+          "raw_definition": "message TEXT DEFAULT ''"
+        },
+        {
+          "name": "progress",
+          "declared_type": "REAL",
+          "raw_definition": "progress REAL DEFAULT 0"
+        },
+        {
+          "name": "video_path",
+          "declared_type": "TEXT",
+          "raw_definition": "video_path TEXT"
+        },
+        {
+          "name": "merge_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "merge_id INTEGER"
+        },
+        {
+          "name": "account_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "account_id INTEGER"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        },
+        {
+          "name": "updated_at",
+          "declared_type": "REAL",
+          "raw_definition": "updated_at REAL"
+        }
+      ],
+      "constraints": [],
+      "classification": "derived-table-instantiation",
+      "derivation": {
+        "template_source": {
+          "module": "musestudio.srtvideo",
+          "qualname": "<module>",
+          "source_filename": "musestudio\\srtvideo.py",
+          "firstlineno": 1,
+          "code_const_path": [],
+          "constant_index": 113
+        },
+        "table_assignment_source": {
+          "module": "musestudio.affstudio",
+          "qualname": "AffStudio",
+          "source_filename": "musestudio\\affstudio.py",
+          "firstlineno": 1120,
+          "code_const_path": []
+        },
+        "table_assignment_offset": 16,
+        "operation": "SrtStudio.__init__: SCHEMA.replace(srt_projects, self.TABLE) through subclass constructor chain"
+      }
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS film_series (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    name TEXT, project_id INTEGER, srt_name TEXT,\n    cues TEXT, settings TEXT, bible TEXT, shots TEXT,\n    status TEXT,                 \n                                 \n    message TEXT DEFAULT '', progress REAL DEFAULT 0,\n    video_path TEXT, merge_id INTEGER, account_id INTEGER,\n    created_at REAL, updated_at REAL\n)",
+      "source": {
+        "module": "musestudio.srtvideo",
+        "qualname": "<module>",
+        "source_filename": "musestudio\\srtvideo.py",
+        "firstlineno": 1,
+        "code_const_path": [],
+        "constant_index": 113
+      },
+      "sha256_utf8": "55c34819d4dc5e0fba4df79bf56f2fc4020cdb4cc8cb68f6eccc80b883010b77",
+      "kind": "create-table",
+      "table": "film_series",
+      "columns": [
+        {
+          "name": "id",
+          "declared_type": "INTEGER",
+          "raw_definition": "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        },
+        {
+          "name": "name",
+          "declared_type": "TEXT",
+          "raw_definition": "name TEXT"
+        },
+        {
+          "name": "project_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "project_id INTEGER"
+        },
+        {
+          "name": "srt_name",
+          "declared_type": "TEXT",
+          "raw_definition": "srt_name TEXT"
+        },
+        {
+          "name": "cues",
+          "declared_type": "TEXT",
+          "raw_definition": "cues TEXT"
+        },
+        {
+          "name": "settings",
+          "declared_type": "TEXT",
+          "raw_definition": "settings TEXT"
+        },
+        {
+          "name": "bible",
+          "declared_type": "TEXT",
+          "raw_definition": "bible TEXT"
+        },
+        {
+          "name": "shots",
+          "declared_type": "TEXT",
+          "raw_definition": "shots TEXT"
+        },
+        {
+          "name": "status",
+          "declared_type": "TEXT",
+          "raw_definition": "status TEXT"
+        },
+        {
+          "name": "message",
+          "declared_type": "TEXT",
+          "raw_definition": "message TEXT DEFAULT ''"
+        },
+        {
+          "name": "progress",
+          "declared_type": "REAL",
+          "raw_definition": "progress REAL DEFAULT 0"
+        },
+        {
+          "name": "video_path",
+          "declared_type": "TEXT",
+          "raw_definition": "video_path TEXT"
+        },
+        {
+          "name": "merge_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "merge_id INTEGER"
+        },
+        {
+          "name": "account_id",
+          "declared_type": "INTEGER",
+          "raw_definition": "account_id INTEGER"
+        },
+        {
+          "name": "created_at",
+          "declared_type": "REAL",
+          "raw_definition": "created_at REAL"
+        },
+        {
+          "name": "updated_at",
+          "declared_type": "REAL",
+          "raw_definition": "updated_at REAL"
+        }
+      ],
+      "constraints": [],
+      "classification": "derived-table-instantiation",
+      "derivation": {
+        "template_source": {
+          "module": "musestudio.srtvideo",
+          "qualname": "<module>",
+          "source_filename": "musestudio\\srtvideo.py",
+          "firstlineno": 1,
+          "code_const_path": [],
+          "constant_index": 113
+        },
+        "table_assignment_source": {
+          "module": "musestudio.seriesstudio",
+          "qualname": "SeriesStudio",
+          "source_filename": "musestudio\\seriesstudio.py",
+          "firstlineno": 44,
+          "code_const_path": []
+        },
+        "table_assignment_offset": 16,
+        "operation": "SrtStudio.__init__: SCHEMA.replace(srt_projects, self.TABLE) through subclass constructor chain"
+      }
+    }
+  ],
+  "limitations": [
+    "No user database was opened. Conditional migrations and runtime table creation may depend on settings and feature paths.",
+    "Columns are parsed declarations, not a schema introspection of a running database."
+  ]
+}

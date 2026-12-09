@@ -1,0 +1,480 @@
+{
+  "langs": {
+    "LANGS": {
+      "vi": [
+        "Tiếng Việt",
+        "Vietnamese"
+      ],
+      "en": [
+        "English (Tiếng Anh)",
+        "English"
+      ],
+      "zh": [
+        "中文 (Tiếng Trung phổ thông)",
+        "Mandarin Chinese (Simplified Chinese characters)"
+      ],
+      "ja": [
+        "日本語 (Tiếng Nhật)",
+        "Japanese"
+      ],
+      "ko": [
+        "한국어 (Tiếng Hàn)",
+        "Korean"
+      ],
+      "th": [
+        "ภาษาไทย (Tiếng Thái)",
+        "Thai"
+      ],
+      "id": [
+        "Bahasa Indonesia",
+        "Indonesian"
+      ],
+      "es": [
+        "Español (Tây Ban Nha)",
+        "Spanish"
+      ],
+      "pt": [
+        "Português (Bồ Đào Nha – Brazil)",
+        "Brazilian Portuguese"
+      ],
+      "fr": [
+        "Français (Tiếng Pháp)",
+        "French"
+      ],
+      "de": [
+        "Deutsch (Tiếng Đức)",
+        "German"
+      ],
+      "it": [
+        "Italiano (Tiếng Ý)",
+        "Italian"
+      ],
+      "ru": [
+        "Русский (Tiếng Nga)",
+        "Russian"
+      ],
+      "tr": [
+        "Türkçe (Thổ Nhĩ Kỳ)",
+        "Turkish"
+      ],
+      "hi": [
+        "हिन्दी (Tiếng Hindi)",
+        "Hindi"
+      ],
+      "ar": [
+        "العربية (Tiếng Ả Rập)",
+        "Modern Standard Arabic"
+      ]
+    }
+  },
+  "srtvideo": {
+    "NARRATIONS": {
+      "first": "Ngôi thứ nhất (nhân vật chính kể — như kênh mẫu)",
+      "third": "Ngôi thứ ba (người dẫn chuyện)"
+    },
+    "GENRES": {
+      "co_trang_ngon_tinh": "Cổ trang ngôn tình",
+      "co_trang_cung_dau": "Cổ trang cung đấu",
+      "gia_dinh": "Hiện đại · drama gia đình",
+      "tinh_cam": "Tình cảm lãng mạn",
+      "kinh_di": "Kinh dị nhẹ / bí ẩn",
+      "co_tich": "Cổ tích / thần thoại",
+      "hanh_dong": "Hành động / phiêu lưu",
+      "hai": "Hài hước",
+      "cam_hung": "Truyền cảm hứng"
+    },
+    "STYLE_PRESETS": {
+      "co_trang": [
+        "Cổ trang Trung Quốc · anime (như kênh mẫu)",
+        "Chinese ancient-costume drama illustration in a polished anime / manhwa style: clean line art, soft cel shading, beautiful delicate faces with expressive eyes, detailed Hanfu robes and hair ornaments, detailed traditional Chinese architecture and interiors, warm cinematic lighting, soft rich colors, 2D digital painting, 16:9 film framing"
+      ],
+      "hien_dai": [
+        "Hiện đại · anime drama",
+        "Modern-day drama illustration in a polished anime / webtoon style: clean line art, soft cel shading, expressive faces, contemporary clothing, detailed city and home interiors, cinematic lighting"
+      ],
+      "nguoi_que": [
+        "Người que vui nhộn",
+        "Simple hand-drawn stick-figure doodle style: black marker stick figures with round heads and simple facial expressions on a clean white background, minimal props, humorous explainer-video look"
+      ],
+      "mau_nuoc": [
+        "Tranh màu nước truyện cổ tích",
+        "Storybook watercolor illustration: soft watercolor washes, gentle ink outlines, warm pastel palette, whimsical fairy-tale atmosphere"
+      ],
+      "hoat_hinh_3d": [
+        "Hoạt hình 3D",
+        "Stylized 3D animated film look: soft global illumination, expressive characters with large eyes, detailed textures, cinematic depth of field"
+      ],
+      "dien_anh": [
+        "Ảnh điện ảnh chân thực",
+        "Photorealistic cinematic film still: natural skin texture, realistic lighting, shallow depth of field, 35mm film look"
+      ],
+      "nguoi_that": [
+        "Người thật · quay điện thoại",
+        "Photorealistic smartphone video of real Vietnamese people: natural skin texture, real everyday places, soft natural daylight, authentic social-media product video look, true-to-life colors"
+      ]
+    },
+    "DEFAULTS": {
+      "ratio": "16:9",
+      "shot_sec": 3.2,
+      "style": "co_trang",
+      "style_text": "",
+      "style_lib_key": "",
+      "style_lib_text": "",
+      "style_lib_name": "",
+      "style_ref": false,
+      "subtitles": true,
+      "sub_scale": 1.0,
+      "motion": "kenburns",
+      "fps": 30,
+      "logo": "",
+      "subtitle_style": "yellow_outline",
+      "motion_strength": "medium",
+      "shake": "off",
+      "char_refs": true,
+      "max_refs": 3,
+      "plan_threads": 3,
+      "render_threads": 0,
+      "auto_fix": true,
+      "mode": "slide",
+      "source": "srt",
+      "clip_audio": false,
+      "clip_volume": 0.8,
+      "voice": "",
+      "voice_volume": 1.0,
+      "music": "",
+      "music_volume": 0.25,
+      "voice_name": "",
+      "music_name": "",
+      "idea": "",
+      "genre": "",
+      "genre_text": "",
+      "minutes": 3,
+      "lang": "vi",
+      "narration": "first",
+      "story_text": "",
+      "story_voice": "",
+      "story_voice_name": "",
+      "narrator_voice": "",
+      "narrator_voice_name": "",
+      "narrator_speed": 1.0
+    }
+  },
+  "filmstudio": {
+    "ACCENTS": {
+      "north": "Bắc (Hà Nội)",
+      "south": "Nam (Sài Gòn)",
+      "central": "Trung (Huế)"
+    },
+    "SCRIPT_ENGINES": [
+      "muse",
+      "codex",
+      "claude_cli",
+      "grok",
+      "antigravity_acp",
+      "claude_api",
+      "chatgpt_api",
+      "google_ai_studio",
+      "deepseek"
+    ],
+    "SHOT_TYPES": {
+      "establish": "Toàn cảnh",
+      "two": "Hai người",
+      "single": "Cận người nói",
+      "reaction": "Phản ứng",
+      "pov": "Góc nhìn",
+      "insert": "Cận đạo cụ"
+    },
+    "MASTER_TYPES": [
+      "establish",
+      "two"
+    ],
+    "STORY_MODES": [
+      "drama",
+      "narrated"
+    ],
+    "MUSIC_MODES": [
+      "auto",
+      "upload",
+      "none"
+    ],
+    "PACES": [
+      "flow",
+      "drama",
+      "fast",
+      "tight",
+      "full"
+    ],
+    "TALK_SPEEDS": [
+      1.0,
+      1.1,
+      1.2
+    ]
+  },
+  "affstudio": {
+    "AFF_STYLES": {
+      "review": [
+        "Review tính năng",
+        "Người dẫn giới thiệu 2–3 điểm nổi bật, cầm sản phẩm thao tác, chốt giá + kêu gọi"
+      ],
+      "story": [
+        "Kể chuyện bán hàng",
+        "Một tình huống đời thường nhẹ nhàng → sản phẩm xuất hiện tự nhiên → chốt đơn"
+      ],
+      "problem": [
+        "Vấn đề → Giải pháp",
+        "Nêu nỗi khó chịu quen thuộc → sản phẩm là cách giải quyết → cách dùng → kêu gọi"
+      ],
+      "unbox": [
+        "Cận cảnh · đập hộp",
+        "Tay mở hộp, cận cảnh bao bì, chất liệu, kích thước, cách dùng; giọng thuyết minh"
+      ],
+      "howto": [
+        "Hướng dẫn dùng",
+        "Các bước dùng theo hướng dẫn của shop + mẹo nhỏ, cuối video kêu gọi"
+      ],
+      "top3": [
+        "3 lý do nên mua",
+        "Mở đầu gây tò mò → 3 lý do lấy từ mô tả sản phẩm → giá + kêu gọi"
+      ],
+      "fashion": [
+        "Thời trang · nhảy",
+        "Người mẫu mặc đúng sản phẩm, nhảy theo nhạc bắt tai, xoay khoe dáng; chữ ngắn + nhạc"
+      ],
+      "snack": [
+        "Review ăn vặt dí dỏm",
+        "Cận tay bóc gói, bẻ, khoe độ giòn; giọng đọc nhanh, lầy lội, so sánh hài hước"
+      ],
+      "lookbook": [
+        "Thời trang · thay đồ",
+        "Người mẫu cầm từng bộ trên móc rồi “biến” sang mặc, cắt theo nhạc, lia nhanh / loé sáng; 1–4 mẫu / màu trong 1 video"
+      ],
+      "asmr": [
+        "Đập hộp ASMR · không lời",
+        "Chỉ thấy tay: mở hộp, lắp, dùng thử tới thành phẩm; tiếng thao tác thật (ASMR), 1 dòng chữ suốt video, cắt nhanh"
+      ],
+      "pov": [
+        "POV · caption + nhạc trend",
+        "Góc nhìn thứ nhất, tay dùng sản phẩm trong 1 khoảnh khắc ở nhà; 1 câu POV suốt video + nhạc trend, cắt nhanh theo nhịp"
+      ],
+      "timelapse": [
+        "Tua nhanh · lắp ráp / thi công",
+        "1 góc máy đứng yên, tua nhanh cả quá trình lắp ráp / thi công từ đầu tới thành phẩm (nối nhiều clip liền nhau), không lời, khung cuối khoe thành phẩm"
+      ],
+      "tour": [
+        "Tour du lịch · lịch trình",
+        "HDV dẫn đoàn qua từng chặng: mỗi chặng 1 câu đọc liền ~6–7 giây, hình đổi 2–4 cảnh (HDV + đoàn khách → địa danh → hoạt động / món ăn), chốt giá + liên hệ đặt tour"
+      ]
+    },
+    "AFF_PACES": [
+      "fast",
+      "tight",
+      "full"
+    ],
+    "SPEEDS": [
+      1.0,
+      1.1,
+      1.2
+    ],
+    "HOOK_STYLES": {
+      "auto": "Tự chọn theo sản phẩm",
+      "problem": "Nêu nỗi khó chịu",
+      "curiosity": "Gây tò mò",
+      "result": "Kết quả trước",
+      "price": "Giá / ưu đãi",
+      "demo": "Thao tác ngay"
+    },
+    "LENGTHS": [
+      15,
+      30,
+      45,
+      60
+    ],
+    "POSES": {
+      "auto": "Tự chọn theo cảnh",
+      "stand": "Đứng",
+      "sit": "Ngồi (ghế / sofa)",
+      "lie": "Nằm (giường / sofa)",
+      "floor": "Ngồi trên sàn / thảm",
+      "walk": "Đi bộ / dạo phố"
+    },
+    "HOST_MODES": {
+      "presenter": "Người dẫn",
+      "voiceover": "Giọng đọc",
+      "silent": "Không lời"
+    },
+    "HOST_GENDERS": {
+      "female": "Nữ",
+      "male": "Nam"
+    },
+    "HOST_AGES": {
+      "young": [
+        "20–25 tuổi",
+        23
+      ],
+      "adult": [
+        "26–35 tuổi",
+        30
+      ],
+      "middle": [
+        "36–50 tuổi",
+        42
+      ]
+    },
+    "AFF_BEATS": {
+      "hook": "Mở đầu",
+      "problem": "Vấn đề",
+      "intro": "Giới thiệu",
+      "benefit": "Công dụng",
+      "demo": "Cách dùng",
+      "proof": "Đánh giá",
+      "offer": "Giá · ưu đãi",
+      "cta": "Kêu gọi"
+    },
+    "AFF_DEFAULTS": {
+      "source": "product",
+      "ratio": "9:16",
+      "style": "nguoi_that",
+      "aff_style": "review",
+      "seconds": 30,
+      "host": "presenter",
+      "host_gender": "female",
+      "host_age": "young",
+      "notes": "",
+      "cta": "",
+      "aff_link": "",
+      "link": "",
+      "ai_label": true,
+      "ad_label": true,
+      "end_card": true,
+      "show_price": true,
+      "music_mode": "auto",
+      "music_volume": 0.15,
+      "sub_scale": 1.1,
+      "minutes": 1,
+      "narrator": false,
+      "pace": "fast",
+      "speed": 1.1,
+      "hook_style": "auto",
+      "pace_v": 3,
+      "face_check": true,
+      "host_ref": "",
+      "pose": "auto",
+      "bg_ref": "",
+      "screen_text": true,
+      "no_text": false
+    }
+  },
+  "seriesstudio": {},
+  "dubstudio": {
+    "DUB_DEFAULTS": {
+      "src_lang": "vi",
+      "targets": [
+        "en"
+      ],
+      "subtitles_file": true,
+      "voice_volume": 1.0,
+      "bg_volume": 1.0
+    }
+  },
+  "slideshow": {
+    "SIZES": {
+      "16:9": [
+        1920,
+        1080
+      ],
+      "9:16": [
+        1080,
+        1920
+      ],
+      "1:1": [
+        1080,
+        1080
+      ],
+      "4:3": [
+        1440,
+        1080
+      ],
+      "3:4": [
+        1080,
+        1440
+      ]
+    },
+    "MOTION_PRESETS": {
+      "kenburns": [
+        "in",
+        "right",
+        "out",
+        "left",
+        "in_up"
+      ],
+      "zoom": [
+        "in",
+        "out"
+      ],
+      "pan_h": [
+        "right",
+        "left"
+      ],
+      "pan_v": [
+        "up",
+        "down"
+      ],
+      "in": [
+        "in"
+      ],
+      "out": [
+        "out"
+      ],
+      "right": [
+        "right"
+      ],
+      "left": [
+        "left"
+      ],
+      "up": [
+        "up"
+      ],
+      "down": [
+        "down"
+      ],
+      "random": [
+        "in",
+        "out",
+        "right",
+        "left",
+        "up",
+        "down"
+      ],
+      "static": [
+        "static"
+      ]
+    },
+    "MOTION_STRENGTHS": {
+      "light": 0.05,
+      "medium": 0.08,
+      "strong": 0.14
+    },
+    "SHAKES": {
+      "off": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "light": [
+        0.0035,
+        0.12,
+        1.0
+      ],
+      "medium": [
+        0.007,
+        0.25,
+        1.25
+      ],
+      "strong": [
+        0.013,
+        0.45,
+        1.6
+      ]
+    }
+  }
+}

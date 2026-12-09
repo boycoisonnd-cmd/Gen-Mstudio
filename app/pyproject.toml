@@ -1,0 +1,42 @@
+[project]
+name = "gen-mstudio"
+version = "0.2.0"
+authors = [
+    { name = "Gen-Mstudio" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "cryptography>=50.0.2",
+    "httpx[socks]>=0.28.1",
+    "jsonschema>=4.26.0",
+    "numpy>=2.4",
+    "opencv-python-headless>=4.13",
+    "pillow>=13.0.0",
+    "playwright>=1.65.2",
+    "python-multipart>=0.0.34",
+    "sherpa-onnx>=2.0.3",
+    "starlette>=1.10.0",
+    "uvicorn>=0.54.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.1,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "gen_mstudio"
+
+[project.scripts]
+gen-mstudio = "gen_mstudio.__main__:main"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pyinstaller==6.22.3",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]

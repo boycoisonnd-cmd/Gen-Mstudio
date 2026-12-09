@@ -1,0 +1,1696 @@
+{
+  "schema": "gen-mstudio.mcp-tools.v2",
+  "tools_count": 49,
+  "tools": [
+    {
+      "name": "muse_status",
+      "title": "Gen-Mstudio status",
+      "description": "App version, license state, Muse accounts (name, enabled, cookie/login state, quota), running Studio engine tasks, running Studio workflow jobs (film/series/srt/aff/dub/styles), cached Muse voices summary, and recent log lines. Call this first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Gen-Mstudio status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "muse_logs",
+      "title": "Recent log lines",
+      "description": "The last N log lines (Vietnamese).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 300
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Recent log lines",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "accounts_action",
+      "title": "Run an account action on Muse accounts",
+      "description": "action: check_cookie (verify account login), check_quota, login (auto login with saved credentials), refresh_cookie, stop_all (stop every running Studio task). Pass optional account_id to target a single account.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "check_cookie",
+              "check_quota",
+              "login",
+              "refresh_cookie",
+              "stop_all"
+            ]
+          },
+          "account_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Optional single account ID; omit to run on all accounts."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Run an account action on Muse accounts",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "voice_list",
+      "title": "List Muse voices",
+      "description": "Search and filter the Muse native voice catalog (used for voice_create, tasks_add type='audio'/'video', story_create, and dub_update_cast). Filter by lang (vi, en, ja, ko, zh...), accent, gender (male/female), tone, keyword q, or favorites_only. Set force=true to sync fresh catalog from Muse.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "lang": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Language code filter (e.g. vi, en, ja, ko, zh, all)."
+          },
+          "accent": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "male",
+              "female",
+              ""
+            ]
+          },
+          "tone": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Free-text search across voice name, id, description, accent and tone."
+          },
+          "favorites_only": {
+            "type": "boolean"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Force sync the voice catalog from Muse."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "Max voices to return (default 50)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Muse voices",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "voice_sample",
+      "title": "Generate or fetch a Muse voice sample",
+      "description": "Synthesize (or return cached) short preview audio for a Muse voice ID. Returns url, cached flag, and local file path when available.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "voice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Muse voice ID from voice_list."
+          },
+          "lang": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Optional custom sample sentence."
+          }
+        },
+        "required": [
+          "voice"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Generate or fetch a Muse voice sample",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "voice_create",
+      "title": "Create a voice MP3 or 2-speaker podcast",
+      "description": "Shortcut to generate a voice MP3 (audio_mode='single') or 2-speaker podcast MP3 (audio_mode='podcast', format lines as 'A: ...' / 'B: ...' or 'Host: ...' / 'Guest: ...') in Studio. Automatically selects the first project if project_id is omitted and queues immediately by default (run=true). Poll tasks_list or library_list for the output MP3 path.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000,
+            "description": "Narration text (single mode) or dialogue script (podcast mode)."
+          },
+          "voice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Primary Muse voice ID (Speaker 1) from voice_list."
+          },
+          "voice_name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "audio_mode": {
+            "type": "string",
+            "enum": [
+              "single",
+              "podcast"
+            ]
+          },
+          "voice2": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Speaker 2 Muse voice ID (required when audio_mode='podcast')."
+          },
+          "voice2_name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "pause_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5000,
+            "description": "Silence gap in milliseconds between podcast turns (default 400)."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Optional output task/file name."
+          },
+          "project_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Optional Studio project ID; defaults to the first project."
+          },
+          "run": {
+            "type": "boolean",
+            "description": "Queue immediately for synthesis (default true)."
+          }
+        },
+        "required": [
+          "text",
+          "voice"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a voice MP3 or 2-speaker podcast",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "projects_list",
+      "title": "List Studio projects",
+      "description": "Projects that group image, video, and audio/voice tasks in the Studio tab.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Studio projects",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "project_create",
+      "title": "Create a Studio project",
+      "description": "Create an empty project to hold image, video, or audio tasks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a Studio project",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "tasks_list",
+      "title": "List tasks",
+      "description": "Tasks of one project (or all): id, name, type (image/video/audio), status, progress, message, voice, outputs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "queued",
+              "running",
+              "done",
+              "error",
+              "stopped"
+            ],
+            "description": "Optional status filter."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio"
+            ],
+            "description": "Optional task type filter."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List tasks",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "tasks_add",
+      "title": "Add image, video, or audio/voice tasks",
+      "description": "Add one or more tasks to a Studio project. Provide either prompts (list of strings) or items (list of {prompt, name?, refs?, style?, style_ref?, voice?, voice_name?, audio_mode?, voice2?, voice2_name?}). type: image|video|audio. For type='audio', voice (from voice_list) is required; set audio_mode='podcast' with voice2 for 2-speaker podcast MP3. run=true queues immediately.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "prompts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100000
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100
+                },
+                "style": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "style_ref": {
+                  "type": "boolean"
+                },
+                "voice": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "voice_name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "audio_mode": {
+                  "type": "string",
+                  "enum": [
+                    "single",
+                    "podcast"
+                  ]
+                },
+                "voice2": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "voice2_name": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "prompt"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio"
+            ]
+          },
+          "ratio": {
+            "type": "string",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "run": {
+            "type": "boolean"
+          },
+          "style": {
+            "type": "string",
+            "description": "Optional learned style key from style_list (e.g. lib:3)."
+          },
+          "style_ref": {
+            "type": "boolean",
+            "description": "For image tasks with lib:<id> style, attach the style's sample frame as a visual reference."
+          },
+          "voice": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Muse voice ID from voice_list (required for type='audio', optional for type='video')."
+          },
+          "voice_name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "audio_mode": {
+            "type": "string",
+            "enum": [
+              "single",
+              "podcast"
+            ]
+          },
+          "voice2": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "voice2_name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "pause_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5000
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "prompts"
+            ]
+          },
+          {
+            "required": [
+              "items"
+            ]
+          }
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add image, video, or audio/voice tasks",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "tasks_action",
+      "title": "Run / stop / retry / delete tasks",
+      "description": "action: run (queue the given ids), retry_errors (requeue failed tasks of the project or given ids), rerun, stop, delete, renumber.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "run",
+              "retry_errors",
+              "rerun",
+              "stop",
+              "delete",
+              "renumber"
+            ]
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 5000
+          },
+          "project_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Run / stop / retry / delete tasks",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "library_list",
+      "title": "List generated library outputs",
+      "description": "List generated images, videos, merged videos, and voice/podcast MP3 files saved in the Library. Filter by project_id or type (image/video/audio).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "Max items to return (default 100)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List generated library outputs",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "merge_start",
+      "title": "Merge project video clips",
+      "description": "Merge completed video tasks of a Studio project into one MP4 file. Requires at least 2 completed video clips. Poll merge_status until status is done or error.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "task_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 500,
+            "description": "Optional ordered task IDs to merge; omit to merge all completed videos in the project."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Optional output MP4 base filename."
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Merge project video clips",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "merge_status",
+      "title": "Get video merge status",
+      "description": "Get the status, progress, output path, and result of the current or latest video merge job.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get video merge status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "style_list",
+      "title": "List learned visual styles",
+      "description": "Visual styles learned from sample videos (tab Phong cách). Use a style's key (lib:<id>) as settings.style in film_create / series_create / srt_create / story_create / aff_create, or as style in tasks_add.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List learned visual styles",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "style_get",
+      "title": "Get one learned visual style",
+      "description": "Detailed status, learned style prompt, Vietnamese summary, sample frames, and analysis options for one visual style.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get one learned visual style",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "style_learn",
+      "title": "Learn a visual style from a sample video",
+      "description": "source = a video link (YouTube, TikTok, Facebook…) or a local video file path. Analyses the visual style (1–3 minutes); poll style_get or style_list until status is ready.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1000
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "analyze_engine": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Analysis provider (default 'muse', or configured AI plugin id)."
+          },
+          "analyze_model": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "account_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "focus_note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional note highlighting what visual traits to focus on."
+          },
+          "sample_frames": {
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 16
+          },
+          "clip_sec": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 15
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Learn a visual style from a sample video",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "style_stop",
+      "title": "Stop learning a visual style",
+      "description": "Stop an ongoing visual style analysis job.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Stop learning a visual style",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "film_list",
+      "title": "List films (Làm phim)",
+      "description": "Films with status/progress, plus the allowed style, genre, language and accent ids for film_create.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List films (Làm phim)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "film_create",
+      "title": "Create a film from an idea",
+      "description": "Create a film project. settings keys: idea (required, Vietnamese or any language), minutes (1–90), lang (vi, en…), accent (north/south/central), style (style id from film_list or lib:<id>), genre (genre id or 'custom' + genre_text), pace (flow = long cinematic shots, drama = TV pacing), story_mode (drama/narrated), ratio (16:9, 9:16, 1:1), music_mode (auto/upload/none), subtitles (bool), use_script (bool: idea is a finished script, keep its lines), script_engine (muse/deepseek), plan_threads (1–8). Then call film_run with action 'all'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "settings": {
+            "type": "object",
+            "description": "Settings object, same keys as the app (see the tool description)."
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a film from an idea",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "film_get",
+      "title": "Get one film",
+      "description": "Status, progress, message, settings, characters, scenes and shot list (lines, image/clip state) of a film.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "shots": {
+            "type": "boolean",
+            "description": "Include the shot list (default true)."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get one film",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "film_run",
+      "title": "Run a film step",
+      "description": "action: all (whole pipeline), script, refs (character images), images (scene images), clips (talking clips), render (build the film), continue (resume after an error), music, fix (AI rewrites refused image prompts), fixclip, dub, redraw. only = shot ids to limit images/clips/fix.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "all",
+              "script",
+              "refs",
+              "images",
+              "clips",
+              "render",
+              "continue",
+              "music",
+              "fix",
+              "fixclip",
+              "dub",
+              "redraw"
+            ]
+          },
+          "only": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 500,
+            "description": "Optional shot ids to limit the step to (e.g. redo only some scenes)."
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Run a film step",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "film_stop",
+      "title": "Stop a film",
+      "description": "Stop the running step of a film.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Stop a film",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "film_update_settings",
+      "title": "Change film settings",
+      "description": "Patch film settings (same keys as film_create).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "settings": {
+            "type": "object",
+            "description": "Settings object, same keys as the app (see the tool description)."
+          }
+        },
+        "required": [
+          "id",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Change film settings",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "film_update_shot",
+      "title": "Edit one shot of a film",
+      "description": "Patch a shot: lines ([{speaker, to, text}]), scene (image description, English), motion, camera, type, face.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "shot_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patch": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "shot_id",
+          "patch"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Edit one shot of a film",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "series_list",
+      "title": "List series (Phim bộ)",
+      "description": "Multi-episode series.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List series (Phim bộ)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "series_create",
+      "title": "Create a series",
+      "description": "settings: idea (required), episodes (2–30), minutes per episode, plus the film settings keys.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "settings": {
+            "type": "object",
+            "description": "Settings object, same keys as the app (see the tool description)."
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a series",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "series_get",
+      "title": "Get one series",
+      "description": "Series outline, characters and episode rows.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get one series",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "series_run",
+      "title": "Run a series step",
+      "description": "action: all, continue, script (outline), refs, music, episodes, episode (with only = episode numbers).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "all",
+              "continue",
+              "script",
+              "refs",
+              "music",
+              "episodes",
+              "episode"
+            ]
+          },
+          "only": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 500,
+            "description": "Optional episode numbers to limit the step to."
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Run a series step",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "series_stop",
+      "title": "Stop a series",
+      "description": "Stop a running series pipeline.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Stop a series",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "srt_list",
+      "title": "List SRT / story projects",
+      "description": "Projects of the SRT Video tab (SRT, idea and story films).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List SRT / story projects",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "srt_create",
+      "title": "Create an SRT video project",
+      "description": "srt = full .srt subtitle text. settings: style, ratio, shot_sec, mode (slide/film), lang…",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "srt": {
+            "type": "string",
+            "minLength": 10
+          },
+          "settings": {
+            "type": "object",
+            "description": "Settings object, same keys as the app (see the tool description)."
+          }
+        },
+        "required": [
+          "srt"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create an SRT video project",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "story_create",
+      "title": "Create a narrated story film",
+      "description": "settings: story_text (the script / narration, required unless a voice file was uploaded), voice / story_voice_name (from voice_list), style, ratio, lang… Pictures follow the narration.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "settings": {
+            "type": "object",
+            "description": "Settings object, same keys as the app (see the tool description)."
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a narrated story film",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "srt_get",
+      "title": "Get one SRT / story project",
+      "description": "Get status, settings, cues, and shot list of one SRT / story project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "shots": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get one SRT / story project",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "srt_run",
+      "title": "Run an SRT / story step",
+      "description": "action: all, script, voice, plan, refs, images, clips, render, continue, fix, fixclip.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "all",
+              "script",
+              "voice",
+              "plan",
+              "refs",
+              "images",
+              "clips",
+              "render",
+              "continue",
+              "fix",
+              "fixclip"
+            ]
+          },
+          "only": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 500,
+            "description": "Optional shot ids to limit the step to (e.g. redo only some scenes)."
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Run an SRT / story step",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "srt_stop",
+      "title": "Stop an SRT / story project",
+      "description": "Stop an SRT / story project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Stop an SRT / story project",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "aff_list",
+      "title": "List Video Aff projects",
+      "description": "Shopee affiliate sales videos and travel tour videos.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Video Aff projects",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "aff_create",
+      "title": "Create a Video Aff project",
+      "description": "settings.link = Shopee product link (needs Shopee Affiliate key or pasted info), plus style, seconds, ratio, lang, voice options, no_text (bool)… Or pass product {title, description, price, url} with photos (uploaded reference file ids). Travel tour video: pass tour {title, price, days, depart, itinerary, include, offer, contact, url} and optional photos.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "settings": {
+            "type": "object",
+            "description": "Settings object, same keys as the app (see the tool description)."
+          },
+          "product": {
+            "type": "object"
+          },
+          "tour": {
+            "type": "object"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a Video Aff project",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "aff_get",
+      "title": "Get one Video Aff project",
+      "description": "Get status, product, settings, and shot list of one Video Aff project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "shots": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get one Video Aff project",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "aff_run",
+      "title": "Run a Video Aff step",
+      "description": "action: all, product, script, music, refs, images, clips, render, continue, fix, fixclip, dub.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "all",
+              "product",
+              "script",
+              "music",
+              "refs",
+              "images",
+              "clips",
+              "render",
+              "continue",
+              "fix",
+              "fixclip",
+              "dub"
+            ]
+          },
+          "only": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 500,
+            "description": "Optional shot ids to limit the step to (e.g. redo only some scenes)."
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Run a Video Aff step",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "aff_stop",
+      "title": "Stop a Video Aff project",
+      "description": "Stop a Video Aff project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Stop a Video Aff project",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "dub_list",
+      "title": "List Dubbing projects (Lồng tiếng)",
+      "description": "List video dubbing projects with status, progress, languages, and outputs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List Dubbing projects (Lồng tiếng)",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "dub_create",
+      "title": "Create a Dubbing project (Lồng tiếng)",
+      "description": "Create a video dubbing project from a local video file path. settings keys: src_lang (e.g. vi, en), targets (array of up to 8 language codes, e.g. ['en', 'ja']), bg_volume (0–1), subtitles_file (bool), narrator_speed (number). Then call dub_run with action 'all'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Local path to the source video file."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "settings": {
+            "type": "object",
+            "description": "Dubbing settings (src_lang, targets, bg_volume, subtitles_file, narrator_speed...)."
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Create a Dubbing project (Lồng tiếng)",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "dub_get",
+      "title": "Get one Dubbing project",
+      "description": "Get status, progress, speakers, voice cast, outputs, and dialogue lines of a Dubbing project. Pass lines=false for compact status polling.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "lines": {
+            "type": "boolean",
+            "description": "Include transcript/translated lines (default true)."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get one Dubbing project",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "dub_run",
+      "title": "Run a Dubbing step",
+      "description": "action: all (full dubbing pipeline), continue, analyze, transcribe, translate, voice (synthesize dubbed speech), render (mux final dubbed video).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "all",
+              "continue",
+              "analyze",
+              "transcribe",
+              "translate",
+              "voice",
+              "render"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Run a Dubbing step",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "dub_stop",
+      "title": "Stop a Dubbing project",
+      "description": "Stop the running step of a Dubbing project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Stop a Dubbing project",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "dub_update_settings",
+      "title": "Change Dubbing settings",
+      "description": "Patch Dubbing project settings (src_lang, targets, bg_volume, subtitles_file, narrator_speed...).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "settings": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Change Dubbing settings",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "dub_update_cast",
+      "title": "Assign voice to a Dubbing speaker",
+      "description": "Assign a Muse voice ID (from voice_list) to a speaker for a target language in a Dubbing project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "lang": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 20,
+            "description": "Target language code (e.g. en, vi, ja)."
+          },
+          "speaker": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Speaker id (e.g. S1, S2, narrator)."
+          },
+          "voice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Muse voice ID from voice_list."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Optional display name of the voice."
+          }
+        },
+        "required": [
+          "id",
+          "lang",
+          "speaker",
+          "voice"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Assign voice to a Dubbing speaker",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "dub_update_line",
+      "title": "Edit one dialogue line of a Dubbing project",
+      "description": "Patch one line of a Dubbing project: text (original transcript — resets translations/audio), tr ({lang: translated_text}), speaker, start, end.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "line_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "patch": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "line_id",
+          "patch"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Edit one dialogue line of a Dubbing project",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

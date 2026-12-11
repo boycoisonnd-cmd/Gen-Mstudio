@@ -2051,16 +2051,7 @@ class ProviderHub:
 
     async def tts(self, text, voice, output, *, speed=1, language="vi", cancel=None):
         _ = (speed, language)
-        candidates = await self._muse_cookie_candidates()
-        app_url = str(self.repo.settings().get("app_url") or "https://muse.ai/")
-        return await self.muse_voices.synthesize_tts(
-            text,
-            voice,
-            output,
-            cookies_candidates=candidates,
-            app_url=app_url,
-            cancel=cancel,
-        )
+        return await self.tts_for_account(None, text, voice, output, cancel=cancel)
 
     async def integration(self, service: str, action: str, payload: dict) -> dict:
         if service in {"voicetube", "muse_voices"}:

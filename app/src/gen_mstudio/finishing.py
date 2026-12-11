@@ -125,12 +125,14 @@ def _overlay_script(kind, row, settings, *, width, height, duration, speed, intr
     if kind == "aff":
         if settings.get("screen_text", True):
             static = settings.get("aff_style") in {"asmr", "pov"}
+            hook_override = str(settings.get("hook_text") or row.get("hook_text") or "").strip()
             if static:
-                add(0, duration-end, settings.get("hook_text") or row.get("hook_text"), x=width / 2, y=height * .16, align=5, size=height * .06, background=True)
-            for shot in [] if static else row.get("shots") or []:
+                add(0, duration-end, hook_override, x=width / 2, y=height * .16, align=5, size=height * .06, background=True)
+            for idx, shot in enumerate([] if static else row.get("shots") or []):
                 start = intro + float(shot.get("start") or 0) / speed
                 finish = intro + float(shot.get("end") or 0) / speed
-                add(start, finish, shot.get("caption"), x=width / 2, y=height * .16, align=5, size=height * .06, background=True)
+                cap = hook_override if (idx == 0 and hook_override) else shot.get("caption")
+                add(start, finish, cap, x=width / 2, y=height * .16, align=5, size=height * (.068 if idx == 0 and hook_override else .06), background=True)
         labels = [label for key, label in [("ad_label", "Quảng cáo"), ("ai_label", "Có sử dụng AI")] if settings.get(key)]
         add(0, duration, " · ".join(labels), x=width * .025, y=height * .025, align=7, size=height * .022)
         product = row.get("product") or {}
@@ -138,7 +140,15 @@ def _overlay_script(kind, row, settings, *, width, height, duration, speed, intr
             add(duration - end, duration, product.get("title"), x=width / 2, y=height * .74, align=5, size=height * .05)
             price = product.get("price_text") or product.get("price_note") or product.get("price")
             if not price and product.get("price_min") is not None:
-                price = str(product["price_min"])
+                def _fmt_vnd(val):
+                    try:
+                        n = int(round(float(val)))
+                        return f"{n:,}".replace(",", ".") + "đ"
+                    except (TypeError, ValueError):
+                        return str(val)
+                pmin = product.get("price_min")
+                pmax = product.get("price_max")
+                price = f"{_fmt_vnd(pmin)} – {_fmt_vnd(pmax)}" if pmax and pmax != pmin else _fmt_vnd(pmin)
             if settings.get("show_price"):
                 add(duration - end, duration, price, x=width / 2, y=height * .83, align=5, size=height * .055)
             add(duration - end, duration, settings.get("cta") or "Xem sản phẩm", x=width / 2, y=height * .93, align=5, size=height * .045, background=True)
@@ -417,7 +427,7 @@ async def spoken_timeline(media, clips, shots, settings, folder, *, cancel=None)
         if settings.get("dub") and len(lines) == 1 and original.get("dub_file"):
             audio = await media.probe(original["dub_file"])
             length = float(audio["duration"])
-            require(length > 0, "Audio VoiceTube không có thời lượng")
+            require(length > 0, "Audio giọng Muse không có thời lượng")
             end, method = min(available, length), "measured_tts_duration"
         elif lines and qa.get("status") == "pass" and isinstance(speech, (list, tuple)) and len(speech) == 2:
             a, b = map(float, speech)

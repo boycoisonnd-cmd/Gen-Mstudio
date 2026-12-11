@@ -800,3 +800,454 @@ async def test_bare_uploaded_logo_and_character_ref_resolve_and_preserve_in_refs
     assert after_refs["props"][0]["ref"] == str(prop_ref_path)
 
 
+@pytest.mark.asyncio
+async def test_srt_updating_shot_sec_regroups_unstarted_shots(system):
+    studio, repo, _, _ = system
+    repo.insert("accounts", {"name": "Acc", "enabled": 1, "img_threads": 2, "vid_threads": 2, "cookie_status": "valid"})
+    srt = (
+        "1\n00:00:00,000 --> 00:00:02,000\nCâu một.\n\n"
+        "2\n00:00:02,200 --> 00:00:04,500\nCâu hai.\n\n"
+        "3\n00:00:05,000 --> 00:00:07,500\nCâu ba.\n"
+    )
+    d = await studio.create("srt", {"name": "ShotSec", "srt": srt, "settings": {"shot_sec": 2.0}})
+    assert d["shots"] == 3
+    updated = await studio.update("srt", d["id"], "settings", {"shot_sec": 10.0})
+    assert updated["shots"] == 1
+    # Once planned, changing shot_sec must not wipe planned scenes.
+    await studio.run("srt", d["id"], "plan")
+    planned = await settled(studio, "srt", d["id"])
+    assert planned["planned"] == 1, planned["message"]
+    after = await studio.update("srt", d["id"], "settings", {"shot_sec": 2.0})
+    assert after["shots"] == 1 and after["planned"] == 1
+
+
+@pytest.mark.asyncio
+async def test_story_script_cues_strips_scene_headers_and_stage_directions(system):
+    studio, _, providers, _ = system
+    story_text = (
+        "CẢNH 1\n"
+        "(tiếng mưa rơi ngoài cửa sổ)\n"
+        "Cảnh 1: Một chú mèo nhỏ ngồi bên cửa sổ ngắm mưa rơi.\n"
+        "Cảnh 2: Ngoài trời nắng lên, chú mèo chạy ra sân chơi [vui vẻ].\n"
+    )
+    d = await studio.create("srt", {"name": "Story Clean", "source_kind": "story", "settings": {"story_text": story_text, "lang": "vi"}})
+    started = await studio.run("srt", d["id"], "voice")
+    assert started["status"] == "voicing"
+    done = await settled(studio, "srt", d["id"])
+    assert done["status"] == "scripted"
+    texts = [c["text"] for c in done["cue_list"]]
+    assert texts == [
+        "Một chú mèo nhỏ ngồi bên cửa sổ ngắm mưa rơi.",
+        "Ngoài trời nắng lên, chú mèo chạy ra sân chơi .",
+    ] or texts == [
+        "Một chú mèo nhỏ ngồi bên cửa sổ ngắm mưa rơi.",
+        "Ngoài trời nắng lên, chú mèo chạy ra sân chơi.",
+    ]
+    assert all("CẢNH" not in t.upper() and "(" not in t and "[" not in t for t in texts)
+    assert len(providers.spoken) == 2
+
+
+@pytest.mark.asyncio
+async def test_story_auto_voice_falls_back_when_first_voice_returns_404(system):
+    studio, _, providers, _ = system
+
+    async def fake_integration(service, action, payload):
+        return {"voices": [
+            {"id": "dead-voice-404", "name": "Dead Voice", "lang": "vi"},
+            {"id": "working-voice-ok", "name": "Working Voice", "lang": "vi"},
+        ]}
+
+    orig_tts = providers.tts
+
+    async def flaky_tts(text, voice, output, **kwargs):
+        if voice == "dead-voice-404":
+            raise AppError("Muse TTS trả lỗi HTTP 404", "muse_tts_http_error", 502)
+        return await orig_tts(text, voice, output, **kwargs)
+
+    providers.integration = fake_integration
+    providers.tts = flaky_tts
+
+    d = await studio.create("srt", {"name": "Fallback Voice", "source_kind": "story", "settings": {
+        "story_text": "Một chú mèo nhỏ ngồi bên cửa sổ.\nNgoài trời nắng lên.",
+        "lang": "vi",
+    }})
+    await studio.run("srt", d["id"], "voice")
+    done = await settled(studio, "srt", d["id"])
+    assert done["status"] == "scripted", done["message"]
+    assert done["settings"]["narrator_voice"] == "working-voice-ok"
+    assert done["settings"]["narrator_voice_name"] == "Working Voice"
+    assert len(providers.spoken) == 2
+
+
+@pytest.mark.asyncio
+async def test_film_lines_count_partial_assets_status_and_dubtest_error_does_not_stick_dubbing(system):
+    studio, repo, providers, _ = system
+    repo.insert("accounts", {"name": "Acc", "enabled": 1, "img_threads": 2, "vid_threads": 2, "cookie_status": "valid"})
+    d = await studio.create("film", {"name": "Film Reg", "settings": {"idea": "Một chú mèo nhỏ chạy ra sân chơi cùng chú chó vàng."}})
+    await studio.run("film", d["id"], "script")
+    planned = await settled(studio, "film", d["id"])
+    assert isinstance(planned["lines"], int) and planned["lines"] >= 1
+
+    # Generating only Shot #1 image must NOT mark multi-shot film as "ready"
+    await studio.run("film", d["id"], "images", only=[1])
+    after_one = await settled(studio, "film", d["id"])
+    assert after_one["images"] == 1
+    assert after_one["status"] == "planned"
+
+    # Failing dubtest must NOT leave project stuck in status="dubbing"
+    async def failing_tts(*args, **kwargs):
+        raise AppError("Muse TTS trả lỗi HTTP 404", "muse_tts_http_error", 502)
+
+    providers.tts = failing_tts
+    with pytest.raises(AppError, match="404"):
+        await studio.dubtest("film", d["id"], {"char": "narrator"})
+    after_dubtest = studio.detail("film", d["id"])
+    assert after_dubtest["status"] != "dubbing"
+
+
+@pytest.mark.asyncio
+async def test_cancellable_retrieves_task_exception_on_cancel():
+    from gen_mstudio.providers import cancellable, pause
+
+    cancel = asyncio.Event()
+
+    async def worker():
+        await pause(1.0, cancel)
+
+    task = asyncio.create_task(cancellable(worker(), cancel))
+    await asyncio.sleep(0.02)
+    cancel.set()
+    with pytest.raises(AppError, match="dừng"):
+        await task
+
+
+@pytest.mark.asyncio
+async def test_aff_muse_voice_refs_camera_pose_and_prompts(system, tmp_path):
+    studio, repo, providers, events = system
+    repo.insert("accounts", {"name": "Fixture", "enabled": 1})
+    product_photo = tmp_path / "prod.png"
+    host_photo = tmp_path / "host.png"
+    bg_photo = tmp_path / "bg.png"
+    for p in (product_photo, host_photo, bg_photo):
+        p.write_bytes(b"png-fixture")
+
+    d = await studio.create(
+        "aff",
+        {
+            "product": {"title": "Máy ép chậm 200W", "description": "Ép kiệt bã, dễ vệ sinh", "price_min": 1290000},
+            "photos": [str(product_photo)],
+            "settings": {
+                "aff_style": "review",
+                "host": "presenter",
+                "dub": True,
+                "narrator_voice": "muse-vn-01",
+                "narrator_voice_name": "Ngọc Linh",
+                "pose": "sit",
+                "host_ref": str(host_photo),
+                "bg_ref": str(bg_photo),
+                "voice_check": False,
+                "face_check": False,
+                "auto_fix": False,
+            },
+        },
+    )
+    assert d["dub_cast"]["host"]["voice"] == "muse-vn-01"
+    assert d["dub_cast"]["host"]["name"] == "Ngọc Linh"
+    assert d["host_ref_url"] and d["bg_ref_url"]
+    assert any(m["id"] == "orbit" for m in d["camera_moves"])
+    assert d["caption_text"]
+
+    repo.save_entity(
+        "aff",
+        d["id"],
+        bible={"summary": "Review máy ép chậm", "characters": [{"id": "host", "name": "Linh", "look": "Young Vietnamese woman", "ref": str(host_photo)}]},
+        shots=[
+            {
+                "id": 1,
+                "start": 0.0,
+                "end": 3.5,
+                "scene": "Host holding slow juicer on kitchen counter",
+                "prompt": "Host holding slow juicer on kitchen counter",
+                "motion": "gentle smile",
+                "camera": "orbit",
+                "characters": ["host"],
+                "lines": [{"speaker": "host", "text": "Máy ép chậm này ép kiệt bã lắm nè"}],
+                "dialogue": "Máy ép chậm này ép kiệt bã lắm nè",
+            }
+        ],
+    )
+
+    new_host_photo = tmp_path / "host-2.png"
+    new_host_photo.write_bytes(b"png-fixture-2")
+    updated = await studio.update("aff", d["id"], "settings", {"host_ref": str(new_host_photo)})
+    assert updated["characters"][0]["ref"] == str(new_host_photo)
+
+    await studio.run("aff", d["id"], "images")
+    await settled(studio, "aff", d["id"])
+    img_call = next(g for g in providers.generated if g["kind"] == "image")
+    assert "Character pose: sitting comfortably" in img_call["prompt"]
+    assert "Product fidelity:" in img_call["prompt"]
+    assert str(product_photo) in img_call["refs"]
+    assert str(bg_photo) in img_call["refs"]
+
+    await studio.run("aff", d["id"], "clips")
+    await settled(studio, "aff", d["id"])
+    vid_call = next(g for g in providers.generated if g["kind"] == "video")
+    assert "Camera move: smooth slow orbital" in vid_call["prompt"]
+    assert "muse-vn-01" in vid_call["prompt"]
+    assert "Spoken turns" in vid_call["prompt"]
+    assert "Spoken dialogue" not in vid_call["prompt"]
+
+
+@pytest.mark.asyncio
+async def test_film_redraw_regenerates_image_and_clip_for_specified_shots_only(system, tmp_path):
+    studio, repo, providers, _ = system
+    repo.insert("accounts", {"name": "Fixture", "enabled": 1})
+    img1, img2 = tmp_path / "s1.png", tmp_path / "s2.png"
+    clip1, clip2 = tmp_path / "s1.mp4", tmp_path / "s2.mp4"
+    for p in (img1, img2, clip1, clip2):
+        p.write_bytes(b"existing-asset")
+
+    d = await studio.create("film", {"name": "Redraw Film", "settings": {"idea": "Một câu chuyện kiểm tra vẽ lại cảnh"}})
+    repo.save_entity(
+        "film",
+        d["id"],
+        bible={"summary": "Fixture", "characters": []},
+        shots=[
+            {"id": 1, "start": 0.0, "end": 3.0, "scene": "Shot one original", "image": str(img1), "clip": str(clip1)},
+            {"id": 2, "start": 3.0, "end": 6.0, "scene": "Shot two untouched", "image": str(img2), "clip": str(clip2)},
+        ],
+    )
+
+    started = await studio.run("film", d["id"], "redraw", only=[1])
+    assert started["status"] == "images"
+    done = await settled(studio, "film", d["id"])
+
+    assert [g["kind"] for g in providers.generated] == ["image", "video"]
+    assert "Shot one original" in providers.generated[0]["prompt"]
+    assert "Shot one original" in providers.generated[1]["prompt"]
+    assert done["shot_list"][0]["image"] != str(img1)
+    assert done["shot_list"][0]["clip"] != str(clip1)
+    assert done["shot_list"][1]["image"] == str(img2)
+    assert done["shot_list"][1]["clip"] == str(clip2)
+
+
+@pytest.mark.asyncio
+async def test_film_detail_returns_camera_moves_hook_and_series_breadcrumb(system):
+    studio, repo, _, _ = system
+    repo.insert("accounts", {"name": "Fixture", "enabled": 1})
+
+    series = await studio.create("series", {"name": "Vòng Ngọc", "settings": {"idea": "Câu chuyện nhiều tập hấp dẫn", "episodes": 3}})
+    await studio.run("series", series["id"], "script")
+    series = await settled(studio, "series", series["id"])
+
+    ep_film = await studio.update("series", series["id"], "open", {"n": 2})
+    updated = await studio.update("film", ep_film["id"], "settings", {"hook": 4})
+
+    assert updated["hook"] == 4
+    cam_ids = {m["id"] for m in updated["camera_moves"]}
+    assert {"static", "pan_r", "pan_l", "push", "pull", "orbit", "tilt", "handheld"}.issubset(cam_ids)
+    assert updated["series"] == {
+        "id": series["id"],
+        "name": "Bộ phim thử",
+        "episode": 2,
+        "total": 3,
+    }
+
+
+@pytest.mark.asyncio
+async def test_film_dub_preselected_narrator_voice_populates_cast_and_video_prompt(system, tmp_path):
+    studio, repo, providers, _ = system
+    repo.insert("accounts", {"name": "Fixture", "enabled": 1})
+
+    class FakeVoiceSvc:
+        def get_voice(self, vid):
+            if vid == "muse-narr-01":
+                return {"id": vid, "name": "Minh Quang", "accent": "north", "tone": "warm", "gender": "male"}
+            return None
+
+    providers.muse_voices = FakeVoiceSvc()
+
+    d = await studio.create(
+        "film",
+        {
+            "name": "Narrated Film",
+            "settings": {
+                "idea": "Một câu chuyện thuyết minh hấp dẫn",
+                "dub": True,
+                "narrator": True,
+                "narrator_voice": "muse-narr-01",
+                "narrator_voice_name": "Minh Quang",
+                "accent": "south",
+            },
+        },
+    )
+    assert d["dub_cast"]["narrator"]["voice"] == "muse-narr-01"
+    assert d["dub_cast"]["narrator"]["name"] == "Minh Quang"
+    assert d["dub_cast"]["narrator"]["accent"] == "north"
+    assert d["dub_cast"]["narrator"]["manual"] is True
+
+    img = tmp_path / "shot1.png"
+    img.write_bytes(b"png-fixture")
+    repo.save_entity(
+        "film",
+        d["id"],
+        bible={"summary": "Fixture", "characters": [{"id": "hero", "name": "Nam", "look": "Young man", "gender": "male"}]},
+        shots=[
+            {
+                "id": 1,
+                "start": 0.0,
+                "end": 4.0,
+                "scene": "Wide street at dusk",
+                "image": str(img),
+                "lines": [
+                    {"speaker": "narrator", "text": "Đêm ấy trời đổ mưa rất to."},
+                    {"speaker": "hero", "text": "Mình phải đi ngay."},
+                ],
+            }
+        ],
+    )
+
+    async def fake_voices(service, action, payload):
+        return {
+            "voices": [
+                {"id": "v-north", "name": "Minh Hà Nội", "lang": "vi", "gender": "male", "accent": "Hà Nội"},
+                {"id": "v-south", "name": "Hùng Sài Gòn", "lang": "vi", "gender": "male", "accent": "Sài Gòn"},
+            ]
+        }
+
+    providers.integration = fake_voices
+    casted = await studio.update("film", d["id"], "cast", {"auto": True})
+    assert casted["dub_cast"]["narrator"]["voice"] == "muse-narr-01"
+    assert casted["dub_cast"]["hero"]["voice"] == "v-south"
+
+    await studio.run("film", d["id"], "clips")
+    await settled(studio, "film", d["id"])
+    vid_call = next(g for g in providers.generated if g["kind"] == "video")
+    assert "muse-narr-01" in vid_call["prompt"]
+    assert "Character voice IDs:" in vid_call["prompt"]
+
+
+@pytest.mark.asyncio
+async def test_film_assets_inject_type_face_camera_and_silent_audio_cue(system):
+    studio, repo, providers, _ = system
+    repo.insert("accounts", {"name": "Fixture", "enabled": 1})
+
+    d = await studio.create("film", {"name": "Prompt Cues", "settings": {"idea": "Phim kiểm tra góc máy và biểu cảm"}})
+    repo.save_entity(
+        "film",
+        d["id"],
+        bible={"summary": "Fixture", "characters": []},
+        shots=[
+            {
+                "id": 1,
+                "start": 0.0,
+                "end": 3.0,
+                "type": "reaction",
+                "face": "wide-eyed shock, trembling lips",
+                "camera": "push",
+                "scene": "Listener reacts silently in dim hallway",
+                "lines": [],
+                "dialogue": "",
+            },
+            {
+                "id": 2,
+                "start": 3.0,
+                "end": 6.0,
+                "type": "single",
+                "face": "determined gaze",
+                "camera": "orbit",
+                "scene": "Hero speaks firmly",
+                "lines": [{"speaker": "hero", "text": "Chúng ta không quay lại."}],
+                "dialogue": "Chúng ta không quay lại.",
+            },
+        ],
+    )
+
+    await studio.run("film", d["id"], "images")
+    await settled(studio, "film", d["id"])
+    img_calls = [g for g in providers.generated if g["kind"] == "image"]
+    assert len(img_calls) == 2
+    assert "Shot framing: close-up reaction shot" in img_calls[0]["prompt"]
+    assert "Facial expression: wide-eyed shock, trembling lips" in img_calls[0]["prompt"]
+    assert "Shot framing: medium close-up single shot" in img_calls[1]["prompt"]
+    assert "Facial expression: determined gaze" in img_calls[1]["prompt"]
+
+    await studio.run("film", d["id"], "clips")
+    await settled(studio, "film", d["id"])
+    vid_calls = [g for g in providers.generated if g["kind"] == "video"]
+    assert len(vid_calls) == 2
+    assert "Camera move: slow smooth camera push-in" in vid_calls[0]["prompt"]
+    assert "Facial expression: wide-eyed shock, trembling lips" in vid_calls[0]["prompt"]
+    assert "AUDIO: ambient sound only, no spoken dialogue or narration." in vid_calls[0]["prompt"]
+    assert "Camera move: smooth cinematic orbital camera move" in vid_calls[1]["prompt"]
+    assert "Facial expression: determined gaze" in vid_calls[1]["prompt"]
+    assert "AUDIO: ambient sound only, no spoken dialogue or narration." not in vid_calls[1]["prompt"]
+
+
+@pytest.mark.asyncio
+async def test_film_auto_music_mode_generates_muse_music_during_pipeline(system, monkeypatch):
+    studio, repo, providers, _ = system
+    repo.insert("accounts", {"name": "Fixture", "enabled": 1})
+    rendered = []
+
+    async def fake_render(kind, sid, cancel):
+        rendered.append((kind, sid))
+        studio._save(kind, sid, status="done", progress=100, message="Hoàn thành")
+
+    monkeypatch.setattr(studio, "_render", fake_render)
+
+    d = await studio.create(
+        "film",
+        {
+            "name": "Auto Music Film",
+            "settings": {
+                "idea": "Một câu chuyện ngắn có nhạc nền tự động",
+                "music_mode": "auto",
+                "voice_check": False,
+                "face_check": False,
+                "auto_fix": False,
+            },
+        },
+    )
+    await studio.run("film", d["id"], "all")
+    completed = await settled(studio, "film", d["id"])
+
+    assert completed["status"] == "done", completed["message"]
+    assert rendered == [("film", d["id"])]
+    audio_calls = [g for g in providers.generated if g["kind"] == "audio"]
+    assert len(audio_calls) == 1
+    assert completed["settings"].get("music")
+    assert Path(completed["settings"]["music"]).is_file()
+
+
+@pytest.mark.asyncio
+async def test_film_shot_update_type_or_face_marks_image_and_clip_stale(system):
+    studio, repo, _, _ = system
+    d = await studio.create("film", {"name": "Stale Check", "settings": {"idea": "Kiểm tra đánh dấu vẽ lại shot"}})
+    repo.save_entity(
+        "film",
+        d["id"],
+        bible={"summary": "Fixture", "characters": []},
+        shots=[
+            {"id": 1, "start": 0.0, "end": 3.0, "scene": "Shot 1", "type": "establish", "face": "calm", "image_stale": False, "stale": False},
+            {"id": 2, "start": 3.0, "end": 6.0, "scene": "Shot 2", "type": "single", "face": "calm", "image_stale": False, "stale": False},
+        ],
+    )
+
+    after_type = await studio.update("film", d["id"], "shot", {"id": 1, "type": "reaction"})
+    assert after_type["shot_list"][0]["image_stale"] is True
+    assert after_type["shot_list"][0]["stale"] is True
+    assert after_type["shot_list"][1]["image_stale"] is False
+    assert after_type["shot_list"][1]["stale"] is False
+
+    after_face = await studio.update("film", d["id"], "shot", {"id": 2, "face": "surprised"})
+    assert after_face["shot_list"][1]["image_stale"] is True
+    assert after_face["shot_list"][1]["stale"] is True
+
+
+
+
+
+
+

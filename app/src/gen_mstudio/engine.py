@@ -48,7 +48,8 @@ class Engine:
         for _, _, aid, kind in self.jobs.values():
             bucket = per.setdefault(aid, {"image": 0, "video": 0, "audio": 0})
             bucket[kind] = bucket.get(kind, 0) + 1
-        return {"running": len(self.jobs), "per_account": per,
+        studio_active = int(getattr(self.providers, "active_generations", {}).get("total", 0))
+        return {"running": max(len(self.jobs), studio_active), "per_account": per,
                 "open_browsers": list(getattr(self.providers, "open_browsers", [])),
                 "busy_ops": dict(getattr(self.providers, "busy_ops", {})),
                 "held_accounts": sorted(self.holds | set(getattr(self.providers, "held_accounts", []))), "paused": self.stopping}

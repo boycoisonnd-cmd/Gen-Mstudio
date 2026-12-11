@@ -283,7 +283,7 @@ class StudioService:
         if kind in {"film", "series", "aff"}:
             settings.update(source="idea", mode="film", clip_audio=True, narration="third")
         if kind in {"film", "series"}:
-            settings.update(bookends=True, scene_cards=True, name_cards=True, cold_open=True, voice_eq=True, audio_level=True, duck=True, talk_speed=1.1)
+            settings.update(bookends=True, scene_cards=True, name_cards=True, cold_open=True, voice_eq=True, audio_level=True, duck=True, talk_speed=1.1, music_mode="none")
         if kind == "aff":
             settings.update(self.catalogs.get("affstudio", {}).get("AFF_DEFAULTS", {}))
         if kind == "dub":
@@ -459,9 +459,33 @@ class StudioService:
         row.setdefault("mode", settings.get("mode"))
         row.setdefault("targets", settings.get("targets", []))
         row["heard"] = sum(bool(line.get("text")) for line in row["lines"])
-        if kind == "aff":
+        if kind in {"aff", "film"}:
             row["lines"] = sum(len(shot.get("lines") or []) for shot in shots)
-            row["caption"] = self._caption(row, settings)
+            if kind == "film":
+                row["hook"] = int(settings.get("hook") or 0)
+                cam_map = self.catalogs.get("filmstudio", {}).get("CAMERA_MOVES", {})
+                row["camera_moves"] = [{"id": k, "label": v} for k, v in cam_map.items()]
+                if row.get("series_id"):
+                    series_row = self.repo.entity("series", int(row["series_id"]))
+                    if series_row:
+                        series_data = series_row.get("data") if isinstance(series_row.get("data"), dict) else {}
+                        ep_list = series_row.get("episode_list") or series_data.get("episode_list") or []
+                        row["series"] = {
+                            "id": series_row["id"],
+                            "name": series_row.get("title") or series_data.get("title") or series_row["name"],
+                            "episode": int(row.get("episode") or 1),
+                            "total": len(ep_list) or int(self._settings(series_row).get("episodes") or 0),
+                        }
+            if kind == "aff":
+                row["host_ref_url"] = file_url(self._resolve_upload(settings.get("host_ref"), "refs"))
+                row["bg_ref_url"] = file_url(self._resolve_upload(settings.get("bg_ref"), "refs"))
+                cam_map = self.catalogs.get("affstudio", {}).get("CAMERA_MOVES", {})
+                row["camera_moves"] = [{"id": k, "label": v} for k, v in cam_map.items()]
+                row["hashtags"] = list(row.get("hashtags") or [])
+                row["angle"] = str(row.get("angle") or "")
+                row["hook_text"] = str(row.get("hook_text") or "")
+                row["caption_text"] = self._caption(row, settings)
+                row["caption"] = str(row.get("caption_body") or row["caption_text"]).strip()
         row["video_name"] = Path(row.get("source_path") or row.get("video_path") or "").name
         row["src_exists"] = bool(row.get("source_path") and Path(row["source_path"]).is_file())
         if kind == "dub":
@@ -549,6 +573,40 @@ class StudioService:
             data["product"] = {**tour, "kind": "tour", "source": "manual", "description": tour.get("description") or tour["itinerary"]}
         if kind == "aff" and payload.get("photos"):
             data["product"]["photos"] = [self._resolve_upload(p, "refs") for p in list(payload["photos"])[:8]]
+        if kind == "aff" and settings.get("narrator_voice") and settings.get("host") != "silent":
+            vid = str(settings["narrator_voice"]).strip()
+            if vid:
+                voice_svc = getattr(self.providers, "muse_voices", None)
+                meta = voice_svc.get_voice(vid) if voice_svc else None
+                entry = {
+                    "voice": vid,
+                    "name": str(settings.get("narrator_voice_name") or (meta.get("name") if meta else "") or vid),
+                    "accent": (meta.get("accent") if meta else "") or "",
+                    "tone": (meta.get("tone") if meta else "") or "",
+                    "gender": (meta.get("gender") if meta else "") or "",
+                    "speed": safe_number(settings.get("narrator_speed"), 1, .7, 1.3),
+                    "manual": True,
+                }
+                lead = "host" if (settings.get("host") == "presenter" or settings.get("aff_style") in {"fashion", "lookbook"}) else "narrator"
+                data["dub_cast"] = {lead: entry}
+                if lead == "host":
+                    data["dub_cast"]["narrator"] = dict(entry)
+        if kind in {"film", "series"} and settings.get("narrator_voice") and settings.get("dub"):
+            vid = str(settings["narrator_voice"]).strip()
+            if vid:
+                voice_svc = getattr(self.providers, "muse_voices", None)
+                meta = voice_svc.get_voice(vid) if voice_svc else None
+                data["dub_cast"] = {
+                    "narrator": {
+                        "voice": vid,
+                        "name": str(settings.get("narrator_voice_name") or (meta.get("name") if meta else "") or vid),
+                        "accent": (meta.get("accent") if meta else "") or "",
+                        "tone": (meta.get("tone") if meta else "") or "",
+                        "gender": (meta.get("gender") if meta else "") or "",
+                        "speed": safe_number(settings.get("narrator_speed"), 1, .7, 1.3),
+                        "manual": True,
+                    }
+                }
         extra = {"source": data["source"], "source_kind": data["source_kind"]} if kind == "styles" else {}
         sid = self.repo.insert(TABLES[kind], {"name": name, "project_id": project_id, "settings": settings, "data": data,
                               "bible": {}, "shots": shots, "cues": cues, "status": "new", "progress": 0,
@@ -582,7 +640,23 @@ class StudioService:
             settings["shot_sec"] = safe_number(settings.get("shot_sec"), 4, 2, 15)
             settings["minutes"] = safe_number(settings.get("minutes"), 3, 1, 90)
             require(isinstance(settings.get("targets"), list) and len(settings["targets"]) <= 8, "Chọn tối đa 8 ngôn ngữ")
-            return self._save(kind, sid, settings=settings)
+            extra_fields = {}
+            if kind == "srt" and "shot_sec" in payload:
+                cues = row.get("cues") or []
+                existing_shots = row.get("shots") or []
+                started = any(s.get("scene") or s.get("image") or s.get("task_status") for s in existing_shots)
+                if cues and not started:
+                    extra_fields["shots"] = group_cues(cues, settings["shot_sec"])
+            if kind == "aff" and "host_ref" in payload:
+                bible = copy.deepcopy(row.get("bible") or {})
+                host_char = next((c for c in bible.get("characters") or [] if c.get("id") == "host"), None)
+                if host_char is not None:
+                    ref_path = settings.get("host_ref") or ""
+                    host_char["ref"] = ref_path
+                    host_char["ref_status"] = "done" if ref_path else "new"
+                    host_char["ref_src"] = "upload" if ref_path else ""
+                    extra_fields["bible"] = bible
+            return self._save(kind, sid, settings=settings, **extra_fields)
         if section in {"character", "speaker", "shot", "line", "episode"}:
             attr = {"character": "characters", "speaker": "speakers", "shot": "shots", "line": "lines", "episode": "episode_list"}[section]
             if attr == "characters":
@@ -608,9 +682,9 @@ class StudioService:
                 patch["tr"], patch["audio"], patch["audio_keys"] = {}, {}, {}
             target.update(patch)
             if section == "shot":
-                if {"scene", "prompt", "characters"} & patch.keys():
+                if {"scene", "prompt", "characters", "type", "face"} & patch.keys():
                     target["image_stale"] = True
-                if {"scene", "prompt", "characters", "motion", "lines", "dialogue", "camera"} & patch.keys():
+                if {"scene", "prompt", "characters", "motion", "lines", "dialogue", "camera", "type", "face"} & patch.keys():
                     target["stale"] = True
             if "file" in patch and section == "character":
                 target["ref"] = self._resolve_upload(patch["file"], "refs")
@@ -711,9 +785,8 @@ class StudioService:
         if action == "episode":
             action = "episodes"
         if action == "redraw":
-            action = "images"
             only = only or [s["id"] for s in self._row(kind, sid).get("shots") or []]
-        allowed = {"all", "continue", "script", "plan", "refs", "images", "clips", "render", "voice", "music", "fix", "fixclip",
+        allowed = {"all", "continue", "script", "plan", "refs", "images", "clips", "render", "voice", "music", "fix", "fixclip", "redraw",
                    "analyze", "transcribe", "translate", "episodes", "product", "cast", "dub", "check", "host", "retry", "locations"}
         require(action in allowed, "Bước xử lý không hợp lệ")
         supported = {"series": {"all", "continue", "script", "plan", "refs", "music", "episodes"},
@@ -729,7 +802,21 @@ class StudioService:
         self.cancels[(kind, sid)] = event
         self.live_runs[(kind, sid)] = {"started": time.time(), "accounts": set(), "images": 0, "videos": 0, "errors": 0, "peak_threads": 0, "busy_sec": 0}
         self.jobs[(kind, sid)] = asyncio.create_task(self._work(kind, sid, action, only, event), name=f"{kind}-{sid}-{action}")
-        return self._save(kind, sid, status="working" if kind == "styles" else "planning", message="Đã nhận công việc", progress=0, error=None)
+        row_now = self._row(kind, sid)
+        initial_status = {
+            "script": "scripting", "voice": "voicing", "dub": "dubbing",
+            "plan": "planning", "analyze": "analyzing", "refs": "refs",
+            "images": "images", "fix": "images", "redraw": "images", "clips": "clips", "fixclip": "clips",
+            "render": "rendering", "music": "music",
+        }.get(action)
+        if not initial_status:
+            if kind == "styles":
+                initial_status = "working"
+            elif kind == "srt" and self._settings(row_now).get("source") == "story" and not row_now.get("cues"):
+                initial_status = "voicing"
+            else:
+                initial_status = "planning"
+        return self._save(kind, sid, status=initial_status, message="Đã nhận công việc", progress=0, error=None)
 
     async def stop(self, kind, sid):
         kind = self._kind(kind)
@@ -1148,7 +1235,7 @@ class StudioService:
                 self.emit("log", {"entry": {"ts": time.time(), "level": "error", "msg": f"Tự chạy tiếp: {exc}"}})
                 await asyncio.sleep(self.supervisor_interval)
 
-    async def _generate(self, kind, sid, prompt_text, media_kind, refs, ratio, output_dir, cancel, *, tail=False):
+    async def _generate(self, kind, sid, prompt_text, media_kind, refs, ratio, output_dir, cancel, *, tail=False, on_progress=None):
         row = self._row(kind, sid)
         preferred = row.get("account_id") or self._settings(row).get("account_id")
         self._account(row)  # Report a missing/disabled selected account before scheduling.
@@ -1177,7 +1264,7 @@ class StudioService:
             policy = getattr(self.providers, "generation_policy", None)
             if policy:
                 result = await policy.generate(account, prompt_text, media_kind, refs, ratio, 1, output_dir, cancel,
-                                               group=f"{kind}:{sid}:{media_kind}", tail=tail, account_locked=bool(preferred))
+                                               group=f"{kind}:{sid}:{media_kind}", tail=tail, account_locked=bool(preferred), on_progress=on_progress)
             else:
                 result = await self.providers.generate(account, prompt_text, media_kind, refs, ratio, 1, output_dir, cancel)
             if live:
@@ -1193,6 +1280,11 @@ class StudioService:
                 live["busy_sec"] += time.monotonic() - started
 
     async def _production(self, kind, sid, action, only, cancel):
+        if action == "redraw":
+            await self._assets(kind, sid, "image", only, cancel, force=True)
+            if kind != "srt" or self._settings(self._row(kind, sid)).get("mode") == "film":
+                await self._assets(kind, sid, "video", only, cancel, force=True)
+            return
         if kind == "aff" and action in {"all", "continue", "product"}:
             self._save(kind, sid, resume_after_product=action in {"all", "continue"})
             await self._product(sid, cancel)
@@ -1219,6 +1311,12 @@ class StudioService:
         if action in {"images", "fix"}:
             return
         row = self._row(kind, sid)
+        if action in {"all", "continue", "clips"} and kind in {"film", "aff"} and self._settings(row).get("dub") and not (kind == "aff" and self._settings(row).get("host") == "silent"):
+            if any(shot.get("lines") for shot in row.get("shots") or []) and not row.get("dub_cast"):
+                try:
+                    await self._cast(kind, sid, {"auto": True})
+                except AppError:
+                    pass
         if action in {"clips", "fixclip"} or (action in {"all", "continue"} and (kind != "srt" or self._settings(row).get("mode") == "film")):
             await self._assets(kind, sid, "video", only, cancel, force=action == "fixclip" or bool(only), repair=action == "fixclip")
         if action in {"clips", "fixclip"}:
@@ -1324,6 +1422,20 @@ class StudioService:
                       temporary.unlink(missing_ok=True)
         return photos
 
+    @staticmethod
+    def _aff_target_shots(settings):
+        sec = safe_number(settings.get("seconds"), 30, 10, 180)
+        style = str(settings.get("aff_style") or "review")
+        if style == "lookbook":
+            return max(4, min(16, round(sec / 2.4)))
+        if style == "tour":
+            return max(4, min(16, round(sec / 2.5)))
+        if style == "timelapse":
+            return max(2, min(6, round(sec / 5.5)))
+        if style in {"asmr", "pov"}:
+            return max(5, min(16, round(sec / 1.9)))
+        return max(3, min(16, round(sec / 3.4)))
+
     async def _script(self, kind, sid, cancel):
         refs = await self._product_photos(sid, cancel) if kind == "aff" else []
         row = self._row(kind, sid)
@@ -1337,16 +1449,34 @@ class StudioService:
             source = source or json.dumps(row.get("product") or {}, ensure_ascii=False)
         require(isinstance(source, str) and len(source.strip()) >= 10, "Nhập ý tưởng hoặc kịch bản ít nhất 10 ký tự")
         self._save(kind, sid, status="scripting", message="Viết kịch bản", progress=5)
+        extra_meta = {}
         if settings.get("use_script") or settings.get("source") == "story":
             script = source
             title = row["name"]
         else:
-            result = await self._ask(row, "script", {"brief": source, "settings": settings, "product": row.get("product"), "series_context": row.get("editorial")}, cancel, refs=refs)
+            payload = {"brief": source, "settings": settings, "product": row.get("product"), "series_context": row.get("editorial")}
+            if kind == "aff":
+                payload["target_shots"] = self._aff_target_shots(settings)
+                payload["seconds"] = safe_number(settings.get("seconds"), 30, 10, 180)
+            result = await self._ask(row, "script", payload, cancel, refs=refs)
             script, title = result.get("script"), result.get("title")
             require(isinstance(script, str) and script.strip(), "AI chưa trả kịch bản", "invalid_ai_result", 502)
-        cues = script_cues(script, settings["shot_sec"])
-        shots = group_cues(cues, settings["shot_sec"])
-        self._save(kind, sid, cues=cues, shots=shots, script=script, script_title=title,
+            if kind == "aff":
+                if isinstance(result.get("hook_text"), str) and result["hook_text"].strip():
+                    extra_meta["hook_text"] = result["hook_text"].strip()
+                if isinstance(result.get("caption"), str) and result["caption"].strip():
+                    extra_meta["caption_body"] = result["caption"].strip()
+                if isinstance(result.get("hashtags"), list):
+                    extra_meta["hashtags"] = [str(t).strip() for t in result["hashtags"] if str(t).strip()][:12]
+                if isinstance(result.get("angle"), str) and result["angle"].strip():
+                    extra_meta["angle"] = result["angle"].strip()
+        shot_sec = settings["shot_sec"]
+        if kind == "aff":
+            target_shots = self._aff_target_shots(settings)
+            shot_sec = max(1.5, round(safe_number(settings.get("seconds"), 30, 10, 180) / max(1, target_shots), 2))
+        cues = script_cues(script, shot_sec)
+        shots = group_cues(cues, shot_sec)
+        self._save(kind, sid, cues=cues, shots=shots, script=script, script_title=title, **extra_meta,
                    status="scripted", message="Đã lưu kịch bản", progress=15)
         if kind == "aff":
             self._save(kind, sid, caption=self._caption(self._row(kind, sid), settings))
@@ -1356,7 +1486,7 @@ class StudioService:
         settings = self._settings(row)
         text = str(settings.get("story_text") or "").strip()
         voice_file = self._resolve_upload(settings.get("story_voice"), "audio")
-        self._save("srt", sid, status="scripting", message="Tạo lời kể và đo thời gian âm thanh", progress=5)
+        self._save("srt", sid, status="voicing", message="Tạo lời kể và đo thời gian âm thanh", progress=5)
         if voice_file:
             require(Path(voice_file).is_file(), "File lời kể không còn tồn tại")
             result = await self._transcribe_source("srt", sid, voice_file, settings["lang"], cancel, provided_script=text)
@@ -1375,23 +1505,48 @@ class StudioService:
                 text = "\n".join(c["text"] for c in cues)
         else:
             require(len(text) >= 10, "Nhập kịch bản lời kể hoặc tải file voice")
-            voice = settings.get("narrator_voice") or settings.get("voice_id")
-            if not voice:
+            explicit_voice = settings.get("narrator_voice") or settings.get("voice_id")
+            auto_voices = []
+            if explicit_voice:
+                voice = explicit_voice
+            else:
                 result = await self.providers.integration("muse_voices", "voices", {"lang": settings["lang"]})
                 voices = [v for v in result.get("voices") or [] if not v.get("lang") or str(v["lang"]).split("-")[0] == settings["lang"]]
                 require(voices, "Chưa có giọng Muse phù hợp ngôn ngữ lời kể", "voice_required", 409)
+                auto_voices = voices
                 voice = voices[0]["id"]
                 settings.update(narrator_voice=voice, narrator_voice_name=voices[0].get("name") or voice)
             cues, items, cursor = [], [], 0.0
-            for line in script_cues(text, settings["shot_sec"]):
+            lines_to_speak = script_cues(text, settings["shot_sec"])
+            for line_idx, line in enumerate(lines_to_speak):
                 self._cancelled(cancel)
-                identity = hashlib.sha256(json.dumps([line["text"], voice, settings.get("narrator_speed", 1)], ensure_ascii=False).encode()).hexdigest()[:16]
-                output = self._folder("srt", sid) / "3. Am thanh" / f"story-{line['id']}-{identity}.mp3"
-                output.parent.mkdir(parents=True, exist_ok=True)
-                if not output.is_file():
-                    result = await self.providers.tts(line["text"], voice, output, speed=settings.get("narrator_speed", 1), language=settings["lang"], cancel=cancel)
-                    output = Path(result.get("path") or "")
-                require(output.is_file(), "TTS chưa trả file lời kể", "invalid_output", 502)
+                candidates = auto_voices if (line_idx == 0 and auto_voices) else [{"id": voice, "name": settings.get("narrator_voice_name") or voice}]
+                last_tts_err = None
+                output = None
+                for cand in candidates:
+                    cand_id = cand["id"]
+                    identity = hashlib.sha256(json.dumps([line["text"], cand_id, settings.get("narrator_speed", 1)], ensure_ascii=False).encode()).hexdigest()[:16]
+                    target = self._folder("srt", sid) / "3. Am thanh" / f"story-{line['id']}-{identity}.mp3"
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    if target.is_file():
+                        voice = cand_id
+                        settings.update(narrator_voice=cand_id, narrator_voice_name=cand.get("name") or cand_id)
+                        output = target
+                        break
+                    try:
+                        result = await self.providers.tts(line["text"], cand_id, target, speed=settings.get("narrator_speed", 1), language=settings["lang"], cancel=cancel)
+                        output = Path(result.get("path") or "")
+                        voice = cand_id
+                        settings.update(narrator_voice=cand_id, narrator_voice_name=cand.get("name") or cand_id)
+                        break
+                    except AppError as exc:
+                        last_tts_err = exc
+                        if line_idx == 0 and auto_voices and exc.code == "muse_tts_http_error" and "404" in str(exc):
+                            continue
+                        raise
+                if output is None and last_tts_err is not None:
+                    raise last_tts_err
+                require(output and output.is_file(), "TTS chưa trả file lời kể", "invalid_output", 502)
                 info = await self.providers.media.probe(output)
                 duration = finite(info.get("duration"))
                 require(duration > 0, "File lời kể không có thời gian hợp lệ", "invalid_output", 502)
@@ -1494,7 +1649,7 @@ class StudioService:
             if not p or not (p.get("scene") or p.get("prompt")):
                 missing.append(shot["id"])
                 continue
-            shot.update({k: p[k] for k in ["scene", "prompt", "dialogue", "characters", "location", "camera", "lines", "props", "outfits", "motion", "caption", "product", "kind", "time", "phase", "beat", "cut"] if k in p})
+            shot.update({k: p[k] for k in ["scene", "prompt", "dialogue", "characters", "location", "camera", "lines", "props", "outfits", "motion", "caption", "product", "kind", "time", "phase", "beat", "cut", "type", "face"] if k in p})
             shot["scene"] = str(p.get("scene") or p["prompt"])
             if kind == "aff" and self._settings(row).get("host") == "silent":
                 shot["lines"], shot["dialogue"] = [], ""
@@ -1668,6 +1823,65 @@ class StudioService:
             instructions += self._style(settings) + "\n" + str(shot.get("prompt") or shot["scene"])
             instructions += "\nContinuity facts: " + json.dumps([{k: c.get(k) for k in ["id", "name", "look", "voice", "gender"]}
                 for c in chars + props if c["id"] in (shot.get("characters") or []) + (shot.get("props") or [])], ensure_ascii=False)
+            if kind == "aff" and media_kind == "image":
+                pose_map = {
+                    "stand": "standing naturally",
+                    "sit": "sitting comfortably on a chair or sofa",
+                    "lie": "lying or reclining comfortably on a bed or sofa",
+                    "floor": "sitting on the floor or rug",
+                    "walk": "walking naturally",
+                }
+                pose_dir = pose_map.get(str(settings.get("pose") or "auto"))
+                if pose_dir:
+                    instructions += "\nCharacter pose: " + pose_dir + "."
+                if shot.get("product") is not False and product_photos:
+                    if settings.get("aff_style") in {"fashion", "lookbook"}:
+                        instructions += "\nProduct fidelity: the model must wear the exact garment/outfit shown in the attached product reference photo(s), matching color, fabric, cut, and details."
+                    else:
+                        instructions += "\nProduct fidelity: preserve the exact product shape, packaging, colors, and visible branding from the attached product reference photo(s)."
+            if kind == "film" and media_kind == "image":
+                shot_type_map = {
+                    "establish": "wide establishing shot showing the full location and character positions",
+                    "two": "medium two-shot framing both characters clearly in the scene",
+                    "single": "medium close-up single shot focused on the speaking character",
+                    "reaction": "close-up reaction shot focused on the listener's silent facial expression",
+                    "pov": "first-person POV framing showing exactly what the character sees",
+                    "insert": "tight insert close-up highlighting the key prop or story detail",
+                }
+                type_dir = shot_type_map.get(str(shot.get("type") or "").strip().lower())
+                if type_dir:
+                    instructions += "\nShot framing: " + type_dir + "."
+                if str(shot.get("face") or "").strip():
+                    instructions += "\nFacial expression: " + str(shot["face"]).strip()
+            if media_kind == "video" and kind == "film":
+                film_cam_map = {
+                    "static": "locked static cinematic camera",
+                    "pan_r": "smooth horizontal camera pan to the right",
+                    "pan_l": "smooth horizontal camera pan to the left",
+                    "push": "slow smooth camera push-in toward the subject",
+                    "pull": "slow smooth camera pull-back revealing the scene",
+                    "orbit": "smooth cinematic orbital camera move around the subject",
+                    "tilt": "smooth vertical camera tilt",
+                    "handheld": "natural subtle handheld cinematic camera motion",
+                }
+                cam_dir = film_cam_map.get(str(shot.get("camera") or "").strip().lower())
+                if cam_dir:
+                    instructions += "\nCamera move: " + cam_dir + "."
+                if str(shot.get("face") or "").strip():
+                    instructions += "\nFacial expression: " + str(shot["face"]).strip()
+            if media_kind == "video" and kind == "aff" and shot.get("camera"):
+                cam_map = {
+                    "static": "locked static camera focused cleanly on the subject",
+                    "orbit": "smooth slow orbital camera move around the product keeping packaging clear",
+                    "push": "smooth slow push-in toward the product",
+                    "pull": "smooth slow pull-back revealing the product in context",
+                    "pan": "smooth horizontal pan across the scene",
+                    "tilt": "smooth vertical tilt showcasing full details",
+                    "handheld": "natural subtle handheld UGC camera feel",
+                }
+                cam_dir = cam_map.get(str(shot["camera"]))
+                if cam_dir:
+                    instructions += "\nCamera move: " + cam_dir + "."
             if media_kind == "video" and shot.get("motion"):
                 instructions += "\nCamera and motion: " + str(shot["motion"])
             if media_kind == "video":
@@ -1687,25 +1901,51 @@ class StudioService:
                         if cvid:
                             cmeta = voice_svc.get_voice(cvid) if voice_svc else None
                             cname = (cfg.get("name") if isinstance(cfg, dict) else "") or (cmeta.get("name") if cmeta else "")
-                            cast_lines.append(f'{spk}: Muse voice ID "{cvid}"' + (f" ({cname})" if cname else ""))
+                            cast_lines.append(f'{spk}: {format_voice_direction(cvid, cname, cmeta)}')
                     if cast_lines:
-                        instructions += "\nCharacter voice IDs: " + "; ".join(cast_lines)
+                        instructions += "\nCharacter voice IDs:\n" + "\n".join(cast_lines)
+                has_spoken_lines = any(isinstance(line, dict) and str(line.get("text") or "").strip() for line in (shot.get("lines") or []))
+                has_dialogue = bool(str(shot.get("dialogue") or "").strip())
                 if timelapse:
                     instructions += "\nTIMELAPSE CONTINUATION: the attached image is the exact last frame of the previous stage. Begin with it unchanged, keep the camera locked and geometry consistent, then continue only the next stage of this process. No cut, no reset, no dialogue."
-            if shot.get("lines") and settings.get("host") != "silent":
+                elif kind == "aff" and settings.get("aff_style") == "asmr":
+                    instructions += "\nAUDIO: crisp realistic ASMR product handling sounds only, no spoken words, no narration, no music."
+                elif kind == "aff" and (settings.get("host") == "silent" or settings.get("aff_style") in {"pov", "lookbook"}):
+                    instructions += "\nAUDIO: no spoken dialogue or narration; smooth visual motion."
+                elif kind == "film" and not has_spoken_lines and not has_dialogue:
+                    instructions += "\nAUDIO: ambient sound only, no spoken dialogue or narration."
+            has_spoken_lines = any(isinstance(line, dict) and str(line.get("text") or "").strip() for line in (shot.get("lines") or []))
+            has_dialogue = bool(str(shot.get("dialogue") or "").strip())
+            if has_spoken_lines and settings.get("host") != "silent":
                 instructions += "\nSpoken turns (speaker: text), preserve verbatim: " + json.dumps(shot["lines"], ensure_ascii=False)
-            if shot.get("dialogue"):
+            elif has_dialogue and settings.get("host") != "silent":
                 instructions += "\nSpoken dialogue, preserve verbatim: " + str(shot["dialogue"])
             shot["task_status"] = "running"
+            shot["task_progress"] = 5
             if key == "clip":
                 shot["clip_status"] = "running"
+                shot["clip_progress"] = 5
             self._save(kind, sid, shots=shots)
+            progress_field = "clip_progress" if key == "clip" else "task_progress"
+            stage_pct = {"sent": 18, "generating": 45, "nudge": 55, "downloading": 92, "media_ready": 96}
+
+            def _on_shot_progress(stage, detail=""):
+                cur = int(shot.get(progress_field) or 0)
+                if stage == "waiting":
+                    nxt = min(85, max(cur + 8, 52))
+                else:
+                    nxt = max(cur, stage_pct.get(stage, cur))
+                shot[progress_field] = nxt
+                msg = f"Cảnh #{shot['id']}: {detail}" if detail else ""
+                self._save(kind, sid, shots=shots, **({"message": msg} if msg else {}))
+
             try:
                 attempts = []
                 for attempt in range(3 if settings.get("auto_fix") else 1):
                     output = await self._generate(kind, sid, instructions, media_kind, refs, settings["ratio"],
                                 self._folder(kind, sid) / ("1. Anh canh" if key == "image" else "2. Clip"), cancel,
-                                tail=len(todo) - index <= 6 and not any(k != phase_key and k[2] == media_kind and count for k, count in self.pending_media.items()))
+                                tail=len(todo) - index <= 6 and not any(k != phase_key and k[2] == media_kind and count for k, count in self.pending_media.items()),
+                                on_progress=_on_shot_progress)
                     require(output and Path(output[0]["path"]).is_file(), "Provider chưa trả file hợp lệ", "invalid_output", 502)
                     candidate = copy.deepcopy(shot)
                     owned_qa = QA_FIELDS[media_kind]
@@ -1752,7 +1992,13 @@ class StudioService:
             self._save(kind, sid, shots=shots, progress=40 + round((index + 1) / max(1, len(todo)) * 40))
             self.pending_media[phase_key] = len(todo) - index - 1
         self.pending_media.pop(phase_key, None)
-        self._save(kind, sid, shots=shots, status="ready", message="Đã hoàn tất media của bước đã chọn")
+        needs_clips = kind != "srt" or settings.get("mode") == "film"
+        all_images = bool(shots) and all(s.get("image") and Path(s["image"]).is_file() for s in shots)
+        all_clips = bool(shots) and all(s.get("clip") and Path(s["clip"]).is_file() for s in shots)
+        ready_to_render = all_clips if needs_clips else all_images
+        next_status = "ready" if ready_to_render else "planned"
+        done_msg = "Sẵn sàng dựng phim" if ready_to_render else f"Đã xong {len(todo)} cảnh đã chọn"
+        self._save(kind, sid, shots=shots, status=next_status, message=done_msg)
 
     async def _audit_asset(self, kind, sid, shot, media_kind, cancel):
         for field in QA_FIELDS[media_kind]:
@@ -1883,27 +2129,40 @@ class StudioService:
         row = self._row(kind, sid)
         cast = copy.deepcopy(row.get("dub_cast") or {})
         if payload.get("auto"):
-            result = await self.providers.integration("muse_voices", "voices", {"lang": self._settings(row).get("lang")})
+            settings = self._settings(row)
+            result = await self.providers.integration("muse_voices", "voices", {"lang": settings.get("lang")})
             voices = result.get("voices") or []
             require(voices, "Chưa có giọng Muse phù hợp", "voice_required", 409)
             speakers = {str(line.get("speaker") or "narrator") for shot in row.get("shots") or [] for line in shot.get("lines") or []}
             require(speakers, "Viết kịch bản có lời thoại trước")
             characters = {c["id"]: c for c in (row.get("bible") or {}).get("characters") or []}
             used = {c.get("voice") for c in cast.values()}
+            preferred_vid = str(settings.get("narrator_voice") or "").strip() if kind in {"film", "aff"} else ""
+            preferred_voice = next((v for v in voices if v.get("id") == preferred_vid), None) if preferred_vid else None
+            aff_gender = settings.get("host_gender") if kind == "aff" else None
+            accent_pref = str(settings.get("accent") or "").lower() if kind in {"film", "aff"} else ""
+            accent_hints = {"north": ("bắc", "hà nội", "north", "hanoi"), "south": ("nam", "sài gòn", "south", "saigon"), "central": ("trung", "huế", "central", "hue")}.get(accent_pref, ())
             for speaker in sorted(speakers):
                 if cast.get(speaker, {}).get("manual"):
                     continue
-                gender = characters.get(speaker, {}).get("gender")
-                candidates = [v for v in voices if not gender or str(v.get("gender", "")).lower() == str(gender).lower()]
-                candidates = candidates or voices
-                voice = next((v for v in candidates if v.get("id") not in used), candidates[0])
+                if preferred_voice and (kind == "aff" or speaker == "narrator"):
+                    voice = preferred_voice
+                else:
+                    gender = characters.get(speaker, {}).get("gender") or aff_gender
+                    candidates = [v for v in voices if not gender or str(v.get("gender", "")).lower() == str(gender).lower()]
+                    candidates = candidates or voices
+                    if accent_hints:
+                        accented = [v for v in candidates if any(h in (str(v.get("name", "")) + " " + str(v.get("accent", "")) + " " + str(v.get("description", ""))).lower() for h in accent_hints)]
+                        if accented:
+                            candidates = accented
+                    voice = next((v for v in candidates if v.get("id") not in used), candidates[0])
                 cast[speaker] = {
                     "voice": voice["id"],
                     "name": voice.get("name") or voice["id"],
                     "accent": voice.get("accent") or "",
                     "tone": voice.get("tone") or "",
                     "gender": voice.get("gender") or "",
-                    "speed": 1,
+                    "speed": safe_number(settings.get("narrator_speed"), 1, .7, 1.3) if (kind == "aff" or speaker == "narrator") else 1,
                     "manual": False,
                 }
                 used.add(voice["id"])
@@ -1943,7 +2202,8 @@ class StudioService:
         if not cast:
             await self._cast(kind, sid, {"auto": True})
             cast = self._row(kind, sid).get("dub_cast") or {}
-        self._save(kind, sid, status="dubbing", message="Đọc giọng cố định cho nhân vật")
+        if not speaker_only:
+            self._save(kind, sid, status="dubbing", message="Đọc giọng cố định cho nhân vật")
         first_result = None
         items = []
         for shot in shots:
@@ -2187,10 +2447,16 @@ class StudioService:
     @staticmethod
     def _caption(row, settings):
         product = row.get("product") or {}
-        pieces = [str(product.get("title") or row["name"]), str(row.get("script") or product.get("description") or ""),
+        body = str(row.get("caption_body") or "").strip()
+        if not body:
+            body = str(row.get("script") or product.get("description") or "").strip()
+        pieces = [str(product.get("title") or row["name"]), body,
                   str(settings.get("cta") or ""), str(settings.get("aff_link") or product.get("url") or settings.get("link") or "")]
-        if settings.get("ad_label"):
-            pieces.append("#quangcao")
+        tags = [str(t).strip() for t in (row.get("hashtags") or []) if str(t).strip()]
+        if settings.get("ad_label") and not any(t.lower() == "#quangcao" for t in tags):
+            tags.append("#quangcao")
+        if tags:
+            pieces.append(" ".join(t if t.startswith("#") else f"#{t}" for t in tags))
         if settings.get("ai_label"):
             pieces.append("Có sử dụng AI")
         return "\n\n".join(x for x in pieces if x.strip()) + "\n"

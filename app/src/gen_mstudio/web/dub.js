@@ -160,21 +160,17 @@ function renderDubList() {
     }).join('')
     : uiTemplate`<div class="sv-list-empty">${ic('mic')}<small>${q ? uiText('Không tìm thấy dự án') : uiText('Chưa có dự án lồng tiếng')}</small></div>`;
 
-  const existingItems = box.querySelector('#dbProjItems');
-  if (existingItems) {
-    existingItems.innerHTML = listHtml;
-    return;
-  }
-  box.innerHTML = uiTemplate`
-    <div class="db-side-head">
-      <div class="db-side-title">${ic('folder')}<b>Dự án của tôi</b></div>
-      <button type="button" class="icon-btn sm" data-dbnew title="Chọn video mới">${ic('plus')}</button>
-    </div>
-    <div class="db-side-search">
-      ${ic('search')}
-      <input class="input xs" id="dbSearch" type="search" value="${esc(DB.search)}" placeholder="Tìm dự án...">
-    </div>
-    <div class="db-proj-items" id="dbProjItems">${listHtml}</div>`;
+  renderPipeSidebar(box, {
+    classPrefix: 'db',
+    icon: 'folder',
+    title: uiText('Dự án của tôi'),
+    headerActionHtml: uiTemplate`<button type="button" class="icon-btn sm" data-dbnew title="Chọn video mới">${ic('plus')}</button>`,
+    searchId: 'dbSearch',
+    searchValue: DB.search,
+    searchPlaceholder: uiText('Tìm dự án...'),
+    itemsId: 'dbProjItems',
+    itemsHtml: listHtml,
+  });
 }
 
 function dbAvatarText(s, idx) {
@@ -354,7 +350,7 @@ function renderDubHead(statusOnly = false) {
     ['render', uiText('Xuất video'), 'film', outs.length > 0, d.status === 'rendering', uiText('Ghép giọng mới vào video, giữ hình + nhạc nền'), heard > 0],
   ];
   const stepHtml = steps.map(([act, label, icon, done, active, title, enabled], i) =>
-    `<button class="btn sm sv-step pipe-step ${done ? 'fm-done done' : ''} ${active ? 'active' : ''}" data-dbrun="${act}" ${live || !enabled ? 'disabled' : ''} title="${esc(title)}"><b>${done ? ic('check') : i + 1}</b>${ic(icon)}<span>${esc(label)}</span></button>`
+    renderPipeStep({ act, label, icon, done, active, title, enabled, wrapLabel: true }, i + 1, { dataAttr: 'dbrun', live })
   ).join('');
 
   if (statusOnly && box.querySelector('#dbPipeWrap')) {

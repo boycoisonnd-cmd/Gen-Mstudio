@@ -913,3 +913,205 @@ async def test_new_side_chat_clicks_compose_and_send_rejects_background_false_co
     finally:
         await hub.close()
 
+
+@pytest.mark.parametrize("url,blocked", [
+    ("https://analytics.tiktok.com/i18n/pixel/events.js", True),
+    ("https://px.ads.linkedin.com/collect?pid=123", True),
+    ("https://tr.snapchat.com/p", True),
+    ("https://sc-static.net/scevent.min.js", True),
+    ("https://googleads.g.doubleclick.net/pagead/viewthroughconversion/", True),
+    ("https://bat.bing.com/bat.js", True),
+    ("https://www.fbthirdpartypixel.com/tr", True),
+    ("https://cdn.muse.ai/assets/Inter.woff2?v=1", True),
+    ("https://fonts.googleapis.com/css2?family=Inter", True),
+    ("https://muse.ai/", False),
+    ("https://muse.ai/api/graphql", False),
+    ("https://auth.meta.com/login", False),
+    ("https://scontent.xx.fbcdn.net/v/video.mp4", False),
+    ("https://accounts.google.com/o/oauth2/auth", False),
+    ("https://www.facebook.com/tr", False),
+])
+def test_resource_blocker_blocks_trackers_and_fonts_only(url, blocked):
+    from gen_mstudio.providers import should_block_browser_request
+    assert should_block_browser_request(url) is blocked
+
+
+@pytest.mark.asyncio
+async def test_install_resource_blocker_registers_abort_route():
+    from gen_mstudio.providers import BLOCKED_RESOURCE_RE, install_resource_blocker
+
+    registered = []
+    aborted = []
+
+    class FakeContext:
+        async def route(self, pattern, handler):
+            registered.append((pattern, handler))
+
+    class FakeRoute:
+        async def abort(self, reason):
+            aborted.append(reason)
+
+    await install_resource_blocker(FakeContext())
+    assert len(registered) == 1
+    assert registered[0][0] is BLOCKED_RESOURCE_RE
+    await registered[0][1](FakeRoute())
+    assert aborted == ["blockedbyclient"]
+
+
+@pytest.mark.asyncio
+async def test_tab_pool_reuses_warm_page_and_detaches_download_listener(tmp_path, monkeypatch):
+    from gen_mstudio.providers import BrowserOwner, MusePage
+
+    p = paths(tmp_path)
+    d = defaults(p)
+    d["app_url"] = "https://muse.ai/"
+    repo = Repository(p["data"], d)
+    aid = repo.insert("accounts", {"name": "Pool Acc", "enabled": 1})
+    hub = ProviderHub(repo, p, lambda *_: None)
+
+    created_pages = []
+    goto_calls = []
+    side_chat_calls = []
+
+    class FakePage:
+        def __init__(self):
+            self.url = "about:blank"
+            self.closed = False
+            self.listeners = []
+            created_pages.append(self)
+
+        def is_closed(self):
+            return self.closed
+
+        async def close(self):
+            self.closed = True
+
+        def on(self, event, fn):
+            self.listeners.append((event, fn))
+
+        def remove_listener(self, event, fn):
+            self.listeners = [(e, f) for e, f in self.listeners if not (e == event and f == fn)]
+
+    class FakeContext:
+        async def new_page(self):
+            return FakePage()
+
+        async def close(self):
+            pass
+
+    owner = BrowserOwner(aid, FakeContext(), tmp_path / "profile")
+    hub._owners[aid] = owner
+
+    async def fake_browser(account_id, *, visible=None):
+        return owner
+
+    async def fake_goto_home(self):
+        goto_calls.append(self.page)
+        self.page.url = "https://muse.ai/chat"
+
+    async def fake_check_auth(self):
+        return {"state": "valid", "valid": True, "url": self.page.url}
+
+    async def fake_ensure_auth(self):
+        return await self.check_auth()
+
+    async def fake_new_side_chat(self):
+        side_chat_calls.append(self.page)
+
+    monkeypatch.setattr(hub, "_browser", fake_browser)
+    monkeypatch.setattr(MusePage, "goto_home", fake_goto_home)
+    monkeypatch.setattr(MusePage, "check_auth", fake_check_auth)
+    monkeypatch.setattr(MusePage, "ensure_auth", fake_ensure_auth)
+    monkeypatch.setattr(MusePage, "new_side_chat", fake_new_side_chat)
+
+    try:
+        # 1st request: cold open
+        o1, pg1, mp1 = await hub._open_page(aid)
+        assert len(created_pages) == 1
+        assert len(goto_calls) == 1
+        assert len(side_chat_calls) == 1
+        assert len(pg1.listeners) == 1
+        await hub._release_page(o1, pg1, mp=mp1, reusable=True)
+        assert pg1.closed is False
+        assert pg1.listeners == []
+        assert len(owner.idle_pages) == 1
+
+        # 2nd request: warm reuse — no new_page, no goto_home!
+        o2, pg2, mp2 = await hub._open_page(aid)
+        assert pg2 is pg1
+        assert len(created_pages) == 1
+        assert len(goto_calls) == 1
+        assert len(side_chat_calls) == 2
+        assert len(pg2.listeners) == 1
+
+        # Fail-fast release: reusable=False closes the tab immediately
+        await hub._release_page(o2, pg2, mp=mp2, reusable=False)
+        assert pg2.closed is True
+        assert pg2.listeners == []
+        assert len(owner.idle_pages) == 0
+    finally:
+        repo.close()
+
+
+@pytest.mark.asyncio
+async def test_tab_pool_respects_max_uses_max_idle_and_idle_ttl(tmp_path, monkeypatch):
+    from gen_mstudio.providers import (
+        BrowserOwner,
+        TAB_POOL_IDLE_TTL_SECONDS,
+        TAB_POOL_MAX_IDLE,
+        TAB_POOL_MAX_USES,
+    )
+
+    p = paths(tmp_path)
+    repo = Repository(p["data"], defaults(p))
+    aid = repo.insert("accounts", {"name": "Limit Acc", "enabled": 1})
+    hub = ProviderHub(repo, p, lambda *_: None)
+
+    class FakePage:
+        def __init__(self):
+            self.closed = False
+
+        def is_closed(self):
+            return self.closed
+
+        async def close(self):
+            self.closed = True
+
+    class FakeContext:
+        async def close(self):
+            pass
+
+    owner = BrowserOwner(aid, FakeContext(), tmp_path / "profile")
+    hub._owners[aid] = owner
+
+    try:
+        now = time.monotonic()
+        # Exceeding TAB_POOL_MAX_USES closes the page immediately on release
+        p_max = FakePage()
+        owner.pages.add(p_max)
+        owner.active = 1
+        owner.page_meta[p_max] = (TAB_POOL_MAX_USES, now)
+        await hub._release_page(owner, p_max, reusable=True)
+        assert p_max.closed is True
+        assert len(owner.idle_pages) == 0
+
+        # Exceeding TAB_POOL_MAX_IDLE closes excess pages
+        pages = [FakePage() for _ in range(TAB_POOL_MAX_IDLE + 1)]
+        for pg in pages:
+            owner.pages.add(pg)
+            owner.active += 1
+            owner.page_meta[pg] = (1, now)
+            await hub._release_page(owner, pg, reusable=True)
+        assert len(owner.idle_pages) == TAB_POOL_MAX_IDLE
+        assert all(not pg.closed for pg in pages[:TAB_POOL_MAX_IDLE])
+        assert pages[-1].closed is True
+
+        # Maintenance tick evicts tabs idle longer than TAB_POOL_IDLE_TTL_SECONDS
+        await hub._maintenance_tick(now=now + TAB_POOL_IDLE_TTL_SECONDS + 1.0)
+        assert len(owner.idle_pages) == 0
+        assert all(pg.closed for pg in pages)
+    finally:
+        repo.close()
+
+
+

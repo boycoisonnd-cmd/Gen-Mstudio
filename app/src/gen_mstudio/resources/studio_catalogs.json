@@ -208,7 +208,17 @@
       1.0,
       1.1,
       1.2
-    ]
+    ],
+    "CAMERA_MOVES": {
+      "static": "Đứng yên (static)",
+      "pan_r": "Lia sang phải (pan right)",
+      "pan_l": "Lia sang trái (pan left)",
+      "push": "Tiến cận chậm (push-in)",
+      "pull": "Lùi mở rộng khung (pull-back)",
+      "orbit": "Vòng quanh nhân vật (orbit)",
+      "tilt": "Lia dọc lên/xuống (tilt)",
+      "handheld": "Cầm tay điện ảnh (handheld)"
+    }
   },
   "affstudio": {
     "AFF_STYLES": {
@@ -362,6 +372,15 @@
       "bg_ref": "",
       "screen_text": true,
       "no_text": false
+    },
+    "CAMERA_MOVES": {
+      "static": "Đứng yên (người dẫn nói)",
+      "orbit": "Vòng quanh sản phẩm (orbit)",
+      "push": "Tiến cận sản phẩm (push-in)",
+      "pull": "Lùi mở rộng khung (pull-back)",
+      "pan": "Lia ngang mượt (pan)",
+      "tilt": "Lia dọc khoe dáng (tilt)",
+      "handheld": "Cầm tay tự nhiên (handheld)"
     }
   },
   "seriesstudio": {},

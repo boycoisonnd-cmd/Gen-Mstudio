@@ -189,7 +189,7 @@ class Dispatcher:
         if name == "index":
             page = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
             language = repo.settings().get("ui_language", "vi")
-            for key, value in {"__APP_VERSION__": config.VERSION, "__ASSET_V__": "rebuild12", "__UI_LANGUAGE__": language}.items():
+            for key, value in {"__APP_VERSION__": config.VERSION, "__ASSET_V__": "rebuild17", "__UI_LANGUAGE__": language}.items():
                 page = page.replace(key, html.escape(str(value), quote=True))
             response = HTMLResponse(page, headers={"Cache-Control": "no-store"})
             response.set_cookie("muse_session", c.token, httponly=True, samesite="strict", max_age=14*86400)

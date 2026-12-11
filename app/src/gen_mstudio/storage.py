@@ -62,6 +62,7 @@ ADDITIONAL_COLUMNS = {
         "img_rest_until": "REAL", "vid_probe": "REAL", "img_probe": "REAL", "rest_note": "TEXT DEFAULT ''",
         "held": "INTEGER DEFAULT 0",
     },
+    "proxies": {"meta_country": "TEXT DEFAULT ''", "meta_locale": "TEXT DEFAULT ''"},
     **{table: dict(COMMON_STUDIO_COLUMNS) for table in KIND_TABLES.values()},
 }
 ADDITIONAL_COLUMNS["film_projects"].update(series_id="INTEGER", episode="INTEGER")
@@ -72,7 +73,10 @@ ACCOUNT_PUBLIC = frozenset({
     "weekly_reset_at", "topup_left", "topup_total", "topup_percent", "vid_rest_until", "img_rest_until",
     "vid_probe", "img_probe", "rest_note", "held",
 })
-PROXY_PUBLIC = frozenset({"id", "name", "scheme", "host", "port", "status", "ip", "latency_ms", "checked_at"})
+PROXY_PUBLIC = frozenset({
+    "id", "name", "scheme", "host", "port", "status", "ip", "latency_ms", "checked_at",
+    "meta_country", "meta_locale",
+})
 
 
 def _json(value: Any) -> str:

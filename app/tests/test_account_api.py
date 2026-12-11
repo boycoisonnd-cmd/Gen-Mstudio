@@ -438,3 +438,64 @@ def test_proxy_config_normalizes_socks5h_for_playwright():
     assert cfg["username"] == "u" and cfg["password"] == "p"
     assert proxy_httpx_url(p) == "socks5h://u:p@1.2.3.4:1080"
 
+
+@pytest.mark.parametrize("html,expected", [
+    ('{"locale":"en_US"}', ("US", "en_US")),
+    ('{"locale":"en_US","other":{"locale":"vi_VN"}}', ("VN", "vi_VN")),
+    ('{"locale":"en_US","locale":"zh_CN"}', ("CN", "zh_CN")),
+    ('<html><body>no locale here</body></html>', ("", "")),
+])
+def test_parse_meta_region_detects_country_and_locale(html, expected):
+    from gen_mstudio.account_api import parse_meta_region
+    assert parse_meta_region(html) == expected
+
+
+@pytest.mark.asyncio
+async def test_proxy_test_records_meta_region_and_supports_ipv6(context):
+    c = context
+    pid = c.repo.insert("proxies", parse_proxy("http://u:p@64.176.212.124:17718"))
+    c.repo.set_settings({
+        "proxy_test_url": "https://api64.ipify.org?format=json",
+        "proxy_meta_probe_url": "https://www.facebook.com/",
+    })
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "api64.ipify.org":
+            return httpx.Response(200, json={"ip": "2001:19f0:5:10e4:aa35:2888:d6a1:94f9"})
+        if req.url.host == "www.facebook.com":
+            return httpx.Response(200, text='<html>"locale":"en_US","locale":"vi_VN"</html>')
+        return httpx.Response(404)
+
+    c.api._proxy_client = lambda **kw: httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    res = await c.api.handle("proxy_test", request(path={"pid": pid}), {})
+    assert res["ok"] is True
+    assert res["ip"] == "2001:19f0:5:10e4:aa35:2888:d6a1:94f9"
+    assert res["meta_country"] == "VN"
+    assert res["meta_locale"] == "vi_VN"
+    pub = c.repo.proxy(pid, public=True)
+    assert pub["meta_country"] == "VN"
+    assert pub["meta_locale"] == "vi_VN"
+
+
+@pytest.mark.asyncio
+async def test_proxy_test_stays_ok_when_meta_probe_fails(context):
+    c = context
+    pid = c.repo.insert("proxies", parse_proxy("http://1.2.3.4:8080"))
+    c.repo.set_settings({
+        "proxy_test_url": "https://api64.ipify.org?format=json",
+        "proxy_meta_probe_url": "https://www.facebook.com/",
+    })
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "api64.ipify.org":
+            return httpx.Response(200, json={"ip": "180.149.35.172"})
+        return httpx.Response(503)
+
+    c.api._proxy_client = lambda **kw: httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    res = await c.api.handle("proxy_test", request(path={"pid": pid}), {})
+    assert res["ok"] is True
+    assert res["ip"] == "180.149.35.172"
+    assert res["meta_country"] == ""
+    assert c.repo.proxy(pid, public=True)["status"] == "ok"
+
+

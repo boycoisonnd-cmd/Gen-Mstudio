@@ -344,7 +344,7 @@ function stRenderPickers() {
 function stPickerExtras(sel) {
   if (sel.id === 'taskStyle') {
     const wrap = $('#taskStyleRefWrap');
-    if (wrap) wrap.hidden = !sel.value;
+    if (wrap) wrap.hidden = !(Boolean(sel.value) && typeof S !== 'undefined' && S.mode === 'image');
     const ref = $('#taskStyleRef');
     if (ref) ref.checked = !!store.get('taskStyleRef', false);
     stRenderVisualStrip();

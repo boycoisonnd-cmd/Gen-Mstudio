@@ -7,6 +7,7 @@ browser, account or process ownership.
 import asyncio
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+import inspect
 import json
 from pathlib import Path
 import statistics
@@ -59,6 +60,7 @@ class Run:
     winner: int | None = None
     caller: asyncio.Task | None = None
     account_locked: bool = False
+    on_progress: object = None
 
 
 class GenerationPolicy:
@@ -146,8 +148,13 @@ class GenerationPolicy:
             try:
                 if run.cancel.is_set() or attempt.cancel.is_set() or self.closed:
                     raise asyncio.CancelledError
-                outputs = await self.providers.generate(account, run.prompt, run.kind, run.refs, run.ratio,
-                                                        run.count, run.folder, attempt.cancel)
+                gen_fn = self.providers.generate
+                if run.on_progress is not None and 'on_progress' in inspect.signature(gen_fn).parameters:
+                    outputs = await gen_fn(account, run.prompt, run.kind, run.refs, run.ratio,
+                                           run.count, run.folder, attempt.cancel, on_progress=run.on_progress)
+                else:
+                    outputs = await gen_fn(account, run.prompt, run.kind, run.refs, run.ratio,
+                                           run.count, run.folder, attempt.cancel)
                 require(isinstance(outputs, list) and outputs, 'Không có kết quả generation hợp lệ', 'empty_output', 502)
                 for output in outputs:
                     path = Path(output.get('path') or '')
@@ -189,10 +196,11 @@ class GenerationPolicy:
                 a.status, a.finished = 'cancelled', time.monotonic()
         self._checkpoint(run)
 
-    async def generate(self, account, prompt, kind, refs, ratio, count, output_dir, cancel, *, group=None, tail=False, account_locked=False):
+    async def generate(self, account, prompt, kind, refs, ratio, count, output_dir, cancel, *, group=None, tail=False, account_locked=False, on_progress=None):
         require(not self.closed, 'Ứng dụng đang đóng', 'shutting_down', 503)
         run = Run(uuid.uuid4().hex, int(account), kind, group, bool(tail), Path(output_dir), prompt, list(refs), ratio, count, cancel)
         run.account_locked = bool(account_locked)
+        run.on_progress = on_progress
         run.folder.mkdir(parents=True, exist_ok=True)
         cancelled = None
         processed = set()

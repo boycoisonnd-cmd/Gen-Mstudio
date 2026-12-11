@@ -140,7 +140,7 @@
           <div class="seg seg-mode" id="modeSeg">
             <button data-mode="video"><i data-icon="video"></i>Video <b id="cntVideo">0</b></button>
             <button data-mode="image" class="on"><i data-icon="image"></i>Ảnh <b id="cntImage">0</b></button>
-            <button data-mode="image-to-video"><i data-icon="video"></i>Ảnh → Video <b id="cntImageVideo">0</b></button>
+            <button data-mode="image-to-video" title="Tạo video hàng loạt từ thư mục ảnh &amp; file prompt"><i data-icon="video"></i>Batch video <b id="cntImageVideo">0</b></button>
             <button data-mode="audio"><i data-icon="mic"></i>MP3 <b id="cntAudio">0</b></button>
           </div>
 
@@ -231,6 +231,8 @@
               <button type="button" class="link-btn" id="btnStyleManage" title="Mở tab Phong cách để học phong cách mới từ video"><i data-icon="wand"></i>Quản lý</button>
             </div>
             <div class="style-strip" id="styleVisualStrip"></div>
+            <select class="input select st-picker" id="taskStyle" data-store="taskStyle" hidden></select>
+            <label class="chk" id="taskStyleRefWrap" hidden title="Đính kèm 1 ảnh mẫu của phong cách khi tạo ảnh (Muse bắt chước nét vẽ / màu sát hơn; đôi khi chép cả vật trong ảnh mẫu)"><input type="checkbox" id="taskStyleRef"> Đính kèm ảnh mẫu phong cách (ảnh)</label>
           </div>
 
           <div class="field" id="voiceField" style="display:none">
@@ -260,14 +262,8 @@
           </div>
 
           <details class="comp-advanced" id="compAdvanced">
-            <summary><i data-icon="wand"></i><span>Tuỳ chọn nâng cao</span><small>Phong cách · Số ảnh · Nhạc nền</small></summary>
+            <summary><i data-icon="wand"></i><span>Tuỳ chọn nâng cao</span><small id="compAdvancedHint">Số ảnh · Nhạc nền</small></summary>
             <div class="comp-advanced-body">
-              <div class="field" id="styleField">
-                <div class="field-head"><label>Phong cách</label><small class="muted">học từ video mẫu (tab Phong cách)</small></div>
-                <select class="input select st-picker" id="taskStyle" data-store="taskStyle"></select>
-                <label class="chk" id="taskStyleRefWrap" hidden title="Đính kèm 1 ảnh mẫu của phong cách khi tạo ảnh (Muse bắt chước nét vẽ / màu sát hơn; đôi khi chép cả vật trong ảnh mẫu)"><input type="checkbox" id="taskStyleRef"> Đính kèm ảnh mẫu phong cách (ảnh)</label>
-              </div>
-
               <div class="field" id="countField">
                 <div class="field-head"><label>Số ảnh / prompt</label><small class="muted">tối đa 4</small></div>
                 <div class="chips" id="countChips">
@@ -355,7 +351,7 @@
         <h1>SRT → Video · Phim</h1>
         <span class="hint sv-sub">Ảnh / clip chạy khớp lời thoại SRT · nhân vật &amp; bối cảnh đồng bộ theo mạch truyện</span>
         <div class="grow"></div>
-        <button class="btn primary-alt sm" id="btnSvStory" title="Dán kịch bản (Kho giọng Muse đọc) hoặc tải voice có sẵn → ảnh / clip chạy khớp lời kể"><i data-icon="mic"></i>Phim kể chuyện</button>
+        <button class="btn sm" id="btnSvStory" title="Dán kịch bản (Kho giọng Muse đọc) hoặc tải voice có sẵn → ảnh / clip chạy khớp lời kể"><i data-icon="mic"></i>Phim kể chuyện</button>
         <label class="btn primary-alt sm" for="svFile" title="Chọn file phụ đề .srt (hoặc .vtt)"><i data-icon="upload"></i>Nhập file SRT</label>
         <input type="file" id="svFile" accept=".srt,.vtt,text/plain" hidden>
       </header>
@@ -628,7 +624,7 @@
                   <p class="hint">Mỗi tài khoản có thể gắn 1 proxy riêng. Proxy SOCKS5 có mật khẩu không được Chrome hỗ trợ — hãy dùng HTTP.</p>
                 </div>
                 <div class="card table-card">
-                  <div class="thead proxy-grid"><span>Tên</span><span>Địa chỉ</span><span>Trạng thái</span><span>IP ra</span><span>Độ trễ</span><span>Đang dùng</span><span class="ta-r">Thao tác</span></div>
+                  <div class="thead proxy-grid"><span>Tên</span><span>Địa chỉ</span><span>Trạng thái</span><span>IP ra</span><span>Vùng Meta</span><span>Độ trễ</span><span>Đang dùng</span><span class="ta-r">Thao tác</span></div>
                   <div class="tbody" id="proxyBody"></div>
                   <div class="empty" id="proxyEmpty"><div class="empty-art"><i data-icon="globe"></i></div><h3>Chưa có proxy</h3><p>Không bắt buộc — tài khoản không gắn proxy sẽ dùng mạng của máy.</p></div>
                 </div>
@@ -1061,6 +1057,13 @@
 <script src="/static/i18n-en-extra.js?v=__ASSET_V__"></script>
 <script src="/static/i18n-en-errors.js?v=__ASSET_V__"></script>
 <script src="/static/app.js?v=__ASSET_V__"></script>
+<script src="/static/pipeline-ui.js?v=__ASSET_V__"></script>
+<script src="/static/studio.js?v=__ASSET_V__"></script>
+<script src="/static/library.js?v=__ASSET_V__"></script>
+<script src="/static/accounts.js?v=__ASSET_V__"></script>
+<script src="/static/srt.js?v=__ASSET_V__"></script>
+<script src="/static/film.js?v=__ASSET_V__"></script>
+<script src="/static/affiliate.js?v=__ASSET_V__"></script>
 <script src="/static/dub.js?v=__ASSET_V__"></script>
 <script src="/static/styles.js?v=__ASSET_V__"></script>
 </body>

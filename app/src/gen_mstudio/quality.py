@@ -240,7 +240,7 @@ class QualityService:
         try:
             return await self._cpu(run, cancel=cancel)
         except AppError as exc:
-            if exc.code in {"quality_model_required", "model_integrity_failed", "quality_dependency_required"}:
+            if exc.code in {"quality_model_required", "model_integrity_failed", "quality_dependency_required", "no_audio"}:
                 return unknown(method, exc.code, exc.message, details=exc.details)
             raise
         except ImportError:
@@ -289,7 +289,7 @@ class QualityService:
         try:
             return await self._cpu(run, cancel=cancel)
         except AppError as exc:
-            if exc.code in {"quality_model_required", "model_integrity_failed", "quality_dependency_required"}:
+            if exc.code in {"quality_model_required", "model_integrity_failed", "quality_dependency_required", "no_audio"}:
                 return unknown(method, exc.code, exc.message, details=exc.details)
             raise
         except ImportError:
@@ -298,6 +298,9 @@ class QualityService:
     async def _audio(self, source, span, cancel):
         import numpy as np
         require(Path(source).is_file(), "Không tìm thấy audio/video QA", "file_not_found", 404)
+        if hasattr(self.media, "probe"):
+            info = await self.media.probe(source)
+            require(info.get("audio"), "Clip không có luồng âm thanh", "no_audio", 422)
         argv = [self.media.ffmpeg or shutil.which("ffmpeg") or "ffmpeg", "-v", "error"]
         if span is not None:
             require(isinstance(span, (list, tuple)) and len(span) == 2, "Khoảng audio QA không hợp lệ")
@@ -362,7 +365,7 @@ class QualityService:
         except ImportError:
             return unknown(method, "quality_dependency_required", "Cài numpy và sherpa-onnx để kiểm giọng")
         except AppError as exc:
-            if exc.code in {"quality_model_required", "model_integrity_failed", "quality_dependency_required"}:
+            if exc.code in {"quality_model_required", "model_integrity_failed", "quality_dependency_required", "no_audio"}:
                 return unknown(method, exc.code, exc.message, details=exc.details)
             raise
 

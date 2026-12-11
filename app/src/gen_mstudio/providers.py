@@ -12,6 +12,7 @@ import contextvars
 from dataclasses import dataclass, field
 import io
 import json
+import logging
 import mimetypes
 import math
 from pathlib import Path
@@ -23,6 +24,8 @@ from typing import Any
 from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
+
+logger = logging.getLogger(__name__)
 from PIL import Image, UnidentifiedImageError
 
 from .config import load_resource
@@ -71,8 +74,14 @@ async def cancellable(awaitable, cancel: asyncio.Event | None):
         if not task.done():
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+        elif not task.cancelled():
+            with contextlib.suppress(BaseException):
+                task.exception()
         raise
     finally:
+        if task.done() and not task.cancelled():
+            with contextlib.suppress(BaseException):
+                task.exception()
         stopper.cancel()
         await asyncio.gather(stopper, return_exceptions=True)
 
@@ -216,6 +225,45 @@ async def add_cookies_safe(context, cookies: list[dict]) -> int:
         return added
 
 
+BLOCKED_TRACKER_DOMAINS = (
+    "tiktok.com", "tiktokcdn.com", "byteoversea.com",
+    "linkedin.com", "licdn.com",
+    "snapchat.com", "sc-static.net",
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "google-analytics.com", "googletagmanager.com",
+    "fonts.googleapis.com", "fonts.gstatic.com",
+    "twitter.com", "t.co", "ads-twitter.com",
+    "reddit.com", "redditstatic.com",
+    "tapad.com", "bat.bing.com", "fbthirdpartypixel.com",
+    "clarity.ms", "hotjar.com", "segment.io", "mixpanel.com",
+)
+_BLOCKED_HOST_PATTERN = "|".join(re.escape(d) for d in BLOCKED_TRACKER_DOMAINS)
+BLOCKED_RESOURCE_RE = re.compile(
+    rf"^(?:https?://(?:[^/?#]+\.)?(?:{_BLOCKED_HOST_PATTERN})(?:[:/?#]|$)|https?://[^?#]+\.(?:woff2?|ttf|otf|eot)(?:\?|$))",
+    re.I,
+)
+
+
+def should_block_browser_request(url: str, resource_type: str = "") -> bool:
+    if resource_type == "font":
+        return True
+    return bool(BLOCKED_RESOURCE_RE.search(url or ""))
+
+
+async def install_resource_blocker(context) -> None:
+    route_fn = getattr(context, "route", None)
+    if not callable(route_fn):
+        return
+
+    async def _abort_blocked(route):
+        try:
+            await route.abort("blockedbyclient")
+        except Exception:
+            pass
+
+    await route_fn(BLOCKED_RESOURCE_RE, _abort_blocked)
+
+
 def proxy_config(proxy: dict | None) -> dict | None:
     if not proxy:
         return None
@@ -252,6 +300,12 @@ def proxy_httpx_url(proxy: dict | None) -> str | None:
     return f"{scheme}://{auth}{host_part}:{parsed.port}"
 
 
+TAB_POOL_MAX_IDLE = 2
+TAB_POOL_MAX_USES = 10
+TAB_POOL_MAX_AGE_SECONDS = 900.0
+TAB_POOL_IDLE_TTL_SECONDS = 180.0
+
+
 @dataclass
 class BrowserOwner:
     account_id: int
@@ -262,6 +316,8 @@ class BrowserOwner:
     held: bool = False
     visible: bool = True
     pages: set = field(default_factory=set)
+    idle_pages: list = field(default_factory=list)
+    page_meta: dict = field(default_factory=dict)
     claimed_urls: set = field(default_factory=set)
     active: int = 0
     last_used: float = field(default_factory=time.monotonic)
@@ -289,6 +345,10 @@ class MusePage:
 
     def _on_download(self, download):
         self.downloads[f"download:{len(self.downloads)}"] = download
+
+    def detach(self):
+        with contextlib.suppress(Exception):
+            self.page.remove_listener("download", self._on_download)
 
     def locator(self, name: str):
         return self.page.locator(self.selectors[name])
@@ -422,7 +482,7 @@ class MusePage:
         except Exception:
             return ""
 
-    async def _wait_hydration_settle(self, *, max_wait: float = 4.0, stable_for: float = 0.8, cancel=None):
+    async def _wait_hydration_settle(self, *, max_wait: float = 15.0, stable_for: float = 0.8, cancel=None):
         prehydration = self.page.locator('[data-hatch-composer-prehydration-input]')
         is_prehydrated = await prehydration.count() > 0
         counts = (await self.assistant_count(), await self.user_count(), await self.message_count())
@@ -443,9 +503,10 @@ class MusePage:
                 counts = next_counts
                 stable_since = time.monotonic()
                 continue
-            if not still_pre and time.monotonic() - stable_since >= 0.4:
-                return
-            if time.monotonic() - stable_since >= stable_for:
+            if still_pre:
+                stable_since = time.monotonic()
+                continue
+            if time.monotonic() - stable_since >= (0.4 if is_prehydrated else stable_for):
                 return
 
     async def attach(self, files: list[str], names: list[str] | None = None, cancel=None):
@@ -492,6 +553,9 @@ class MusePage:
 
     async def _trigger_send(self, editor, *, wait_enable: float = 5.0):
         deadline = time.monotonic() + wait_enable
+        is_muse = "muse.ai" in (self.page.url or "").lower()
+        appear_grace = min(wait_enable, 10.0) if is_muse else min(wait_enable, 1.0)
+        appear_deadline = time.monotonic() + appear_grace
         seen_button = False
         while time.monotonic() < deadline:
             btn = await self._find_send_button()
@@ -500,7 +564,7 @@ class MusePage:
                 if await btn.is_enabled():
                     await btn.click(timeout=15000)
                     return True
-            elif not seen_button and time.monotonic() > deadline - max(0.0, wait_enable - 1.0):
+            elif not seen_button and time.monotonic() > appear_deadline:
                 break
             await asyncio.sleep(0.1)
         await editor.press("Enter")
@@ -530,6 +594,7 @@ class MusePage:
     async def send(self, text: str):
         require(isinstance(text, str) and bool(text.strip()), "Prompt không được để trống")
         await self._dismiss_popups()
+        await self._wait_hydration_settle()
         before_user = await self.user_count()
         before_assistant = await self.assistant_count()
         was_generating = await self._is_generating()
@@ -663,7 +728,20 @@ class MusePage:
                 continue
             root = containers.nth(index)
             custom = self.selectors.get("videoCard") or str(self.settings.get("muse_video_card_selector") or "")
-            button = root.locator(custom) if custom else root.get_by_role("button", name=re.compile(r"^(play|play video|phát|phát video|xem video)$", re.I))
+            if custom:
+                button = root.locator(custom)
+            else:
+                button = root.locator(
+                    'button[data-pel-click*="media" i], '
+                    'button[aria-label*="video" i], '
+                    '[role="button"][aria-label*="video" i], '
+                    'button:has-text("Video duration"), '
+                    '[role="button"]:has-text("Video duration")'
+                )
+                if not await button.count():
+                    button = root.get_by_role("button", name=re.compile(r"play|phát|xem video|video duration", re.I))
+                if not await button.count():
+                    button = root.locator(':text("Video duration")')
             if await button.count() and await button.first.is_visible():
                 self._attempted_cards.add(index)
                 await button.first.click(timeout=10000)
@@ -675,16 +753,20 @@ class MusePage:
         if custom:
             button = self.page.locator(custom)
         else:
-            if indices is not None:
-                if not indices:
-                    return False
-                target_idx = indices[-1]
+            overlay_dl = self.page.locator('button[data-pel-click*="download" i], dialog a[download], [role="dialog"] a[download]').first
+            if await overlay_dl.count() and await overlay_dl.is_visible():
+                button = overlay_dl
             else:
-                count = await self.assistant_count()
-                if count <= before:
-                    return False
-                target_idx = count - 1
-            button = self.locator("assistant").nth(target_idx).get_by_role("button", name=re.compile(r"^(download|download video|tải xuống|tải video|save video)$", re.I))
+                if indices is not None:
+                    if not indices:
+                        return False
+                    target_idx = indices[-1]
+                else:
+                    count = await self.assistant_count()
+                    if count <= before:
+                        return False
+                    target_idx = count - 1
+                button = self.locator("assistant").nth(target_idx).get_by_role("button", name=re.compile(r"^(download|download video|tải xuống|tải video|save video)$", re.I))
         if not await button.count() or not await button.first.is_visible():
             return False
         self._download_attempted = True
@@ -719,8 +801,10 @@ class MusePage:
                     if url not in result:
                         result.append(url)
         if kind == "video" and self._opened_media_card:
-            # A modal is considered only after opening a card in the new response.
-            for url in await self.page.locator('dialog video, [role="dialog"] video').evaluate_all("nodes => nodes.map(n=>n.currentSrc||n.src).filter(Boolean)"):
+            # Scan both <dialog> modals and Muse's fullscreen overlay (which uses button[data-pel-click="media_close"]).
+            for url in await self.page.locator('dialog video, [role="dialog"] video, video').evaluate_all(
+                "nodes => nodes.flatMap(n => [n.currentSrc, n.src, ...[...n.querySelectorAll('source')].map(s => s.src)]).filter(Boolean)"
+            ):
                 if url and (not exclude_urls or url not in exclude_urls) and url not in result:
                     result.append(url)
         return result
@@ -895,7 +979,13 @@ class MusePage:
             now = time.monotonic()
             if now - last_heartbeat >= 30:
                 last_heartbeat = now
-                _emit_progress(on_progress, "waiting", f"Đang chờ Muse hoàn tất {kind_vi} ({int(now - started)}s)…")
+                elapsed_s = int(now - started)
+                _emit_progress(on_progress, "waiting", f"Đang chờ Muse hoàn tất {kind_vi} ({elapsed_s}s)…")
+                if elapsed_s >= 60:
+                    logger.warning(
+                        "MusePage.wait_media(%s) waiting %ds: generating=%s indices=%s urls=%d opened_card=%s reply=%r",
+                        kind, elapsed_s, generating, indices, len(urls), self._opened_media_card, (reply_text or "")[:140],
+                    )
             await pause(.5, cancel)
         raise AppError("Chưa tìm thấy media mới hoàn chỉnh. Kiểm tra cửa sổ Muse hoặc cập nhật selectors", "muse_media_timeout", 504)
 
@@ -1105,6 +1195,8 @@ class ProviderHub:
             require(math.isfinite(value) and value >= 0, "Thời gian tự đóng/bỏ giữ phải là số không âm", "invalid_browser_timeout")
             durations[key] = value * 60
         for aid, owner in tuple(self._owners.items()):
+            with contextlib.suppress(Exception):
+                await self._drain_idle_pages(owner, expired_only=True, now=now)
             if owner.active or aid in self.busy_ops:
                 continue
             try:
@@ -1224,6 +1316,7 @@ class ProviderHub:
                 context = await self._playwright.chromium.launch_persistent_context(str(profile), **kwargs)
             except PlaywrightError as exc:
                 raise AppError("Không mở được trình duyệt. Kiểm tra Chrome/Edge, profile đang bị dùng và proxy; chọn Chromium nếu đã cài browser của Playwright", "browser_launch_failed", 503) from exc
+            await install_resource_blocker(context)
             owner = BrowserOwner(account_id, context, profile, pp, proxy_url=p_url, visible=is_visible)
             self._owners[account_id] = owner
             context.on("close", lambda *_: self._forget_owner(owner))
@@ -1286,13 +1379,45 @@ class ProviderHub:
 
         self._login_watchers[account_id] = asyncio.create_task(_watch())
 
+    async def _drain_idle_pages(self, owner: BrowserOwner, *, expired_only: bool = False, now: float | None = None):
+        if not owner.idle_pages:
+            return
+        now = time.monotonic() if now is None else now
+        kept = []
+        to_close = []
+        for entry in owner.idle_pages:
+            page, uses, created_at, idle_since = entry
+            closed = False
+            try:
+                closed = bool(page.is_closed())
+            except Exception:
+                closed = True
+            expired = (
+                closed
+                or uses >= TAB_POOL_MAX_USES
+                or (now - created_at) >= TAB_POOL_MAX_AGE_SECONDS
+                or (now - idle_since) >= TAB_POOL_IDLE_TTL_SECONDS
+            )
+            if expired_only and not expired:
+                kept.append(entry)
+            else:
+                to_close.append(page)
+        owner.idle_pages[:] = kept
+        for page in to_close:
+            with contextlib.suppress(Exception):
+                if not page.is_closed():
+                    await page.close()
+
     def _forget_owner(self, owner: BrowserOwner):
         self._cancel_login_watch(owner.account_id)
+        owner.idle_pages.clear()
+        owner.page_meta.clear()
         if self._owners.get(owner.account_id) is owner:
             self._owners.pop(owner.account_id)
             self.on_hold_release(owner.account_id)
 
     async def _close_owner(self, owner: BrowserOwner):
+        await self._drain_idle_pages(owner)
         await owner.context.close()
         self._forget_owner(owner)
 
@@ -1343,6 +1468,7 @@ class ProviderHub:
             owner = self._owners.get(account_id)
             if owner:
                 require(not owner.active, "Tài khoản đang chạy; dừng trước khi xóa cookie", "account_busy", 409)
+                await self._drain_idle_pages(owner)
                 await owner.context.clear_cookies()
             self.repo.update("accounts", account_id, cookies="[]", cookie_status="unknown", cookie_count=0)
             self._emit_account(account_id)
@@ -1353,6 +1479,7 @@ class ProviderHub:
             owner = self._owners.get(account_id)
             if owner:
                 require(not owner.active, "Tài khoản đang chạy", "account_busy", 409)
+                await self._drain_idle_pages(owner)
                 await add_cookies_safe(owner.context, cookies)
             self.repo.update("accounts", account_id, cookies=json.dumps(cookies), cookie_status="unknown", cookie_count=len(cookies))
             self._emit_account(account_id)
@@ -1364,12 +1491,16 @@ class ProviderHub:
             owner = await self._browser(account_id, visible=want_visible)
             if action in {"hold", "release"}:
                 owner.held = action == "hold"
+                if owner.held:
+                    await self._drain_idle_pages(owner)
                 self._touch(owner, manual=True)
                 return {"held": owner.held}
             if action == "export_cookies":
                 return {"cookies": await owner.context.cookies()}
             require(action in {"login", "check_cookie", "refresh_cookie", "check_quota"}, "Thao tác tài khoản không hợp lệ")
             require(not owner.active, "Tài khoản đang tạo nội dung; dừng tác vụ trước khi điều hướng hoặc kiểm tài khoản", "account_busy", 409)
+            if action == "login":
+                await self._drain_idle_pages(owner)
             page = owner.context.pages[0] if owner.context.pages else await owner.context.new_page()
             await page.bring_to_front()
             mp = MusePage(page, owner.context, self.repo.settings(), self.paths)
@@ -1442,36 +1573,120 @@ class ProviderHub:
         finally:
             self.busy_ops.pop(account_id, None)
 
+    async def _pop_idle_page(self, owner: BrowserOwner):
+        now = time.monotonic()
+        while owner.idle_pages:
+            page, uses, created_at, idle_since = owner.idle_pages.pop()
+            closed = False
+            try:
+                closed = bool(page.is_closed())
+            except Exception:
+                closed = True
+            if closed:
+                continue
+            if (
+                uses >= TAB_POOL_MAX_USES
+                or (now - created_at) >= TAB_POOL_MAX_AGE_SECONDS
+                or (now - idle_since) >= TAB_POOL_IDLE_TTL_SECONDS
+            ):
+                with contextlib.suppress(Exception):
+                    await page.close()
+                continue
+            return page, uses, created_at
+        return None
+
     async def _open_page(self, account_id: int):
         require(account_id not in self.excluded_accounts(), 'Tài khoản đang tạm dừng để đổi cấu hình', 'account_reserved', 409)
         owner = await self._browser(account_id)
         require(not owner.held, "Tài khoản đang giữ để thao tác thủ công; bấm bỏ giữ trước khi chạy", "account_held", 409)
+        settings = self.repo.settings()
+        warm = await self._pop_idle_page(owner)
+        if warm is not None:
+            page, uses, created_at = warm
+            owner.pages.add(page)
+            owner.active += 1
+            owner.page_meta[page] = (uses + 1, created_at)
+            mp = MusePage(page, owner.context, settings, self.paths)
+            try:
+                app_host = (urlsplit(str(settings.get("app_url") or "https://muse.ai/")).netloc or "").lower()
+                page_host = (urlsplit(str(page.url or "")).netloc or "").lower()
+                reused_ok = False
+                if app_host and page_host == app_host:
+                    state = await mp.check_auth()
+                    if state.get("valid"):
+                        try:
+                            await mp.new_side_chat()
+                            reused_ok = True
+                        except Exception:
+                            reused_ok = False
+                if not reused_ok:
+                    await mp.goto_home()
+                    await mp.ensure_auth()
+                    await mp.new_side_chat()
+                    owner.page_meta[page] = (1, time.monotonic())
+                return owner, page, mp
+            except BaseException:
+                mp.detach()
+                owner.pages.discard(page)
+                owner.page_meta.pop(page, None)
+                owner.active = max(0, owner.active - 1)
+                with contextlib.suppress(Exception):
+                    await page.close()
+                raise
         page = await owner.context.new_page()
         owner.pages.add(page)
         owner.active += 1
-        mp = MusePage(page, owner.context, self.repo.settings(), self.paths)
+        owner.page_meta[page] = (1, time.monotonic())
+        mp = MusePage(page, owner.context, settings, self.paths)
         try:
             await mp.goto_home()
             await mp.ensure_auth()
             await mp.new_side_chat()
             return owner, page, mp
         except BaseException:
+            mp.detach()
             owner.pages.discard(page)
-            owner.active -= 1
-            await page.close()
+            owner.page_meta.pop(page, None)
+            owner.active = max(0, owner.active - 1)
+            with contextlib.suppress(Exception):
+                await page.close()
             raise
 
-    async def _release_page(self, owner, page):
+    async def _release_page(self, owner, page, *, mp=None, reusable: bool = False):
+        if mp is not None:
+            mp.detach()
         owner.pages.discard(page)
+        uses, created_at = owner.page_meta.pop(page, (TAB_POOL_MAX_USES, 0.0))
         owner.active = max(0, owner.active - 1)
         self._touch(owner)
+        now = time.monotonic()
+        closed = False
+        try:
+            closed = bool(page.is_closed())
+        except Exception:
+            closed = True
+        can_reuse = (
+            reusable
+            and not closed
+            and not self._closing
+            and self._owners.get(owner.account_id) is owner
+            and not owner.held
+            and uses < TAB_POOL_MAX_USES
+            and (now - created_at) < TAB_POOL_MAX_AGE_SECONDS
+            and len(owner.idle_pages) < TAB_POOL_MAX_IDLE
+        )
+        if can_reuse:
+            owner.idle_pages.append((page, uses, created_at, now))
+            return
         with contextlib.suppress(Exception):
-            await page.close()
+            if not closed:
+                await page.close()
 
     async def ask(self, account_id: int, text: str, refs: list[str] | None = None,
                   cancel: asyncio.Event | None = None) -> str:
         check_cancel(cancel)
         owner, page, mp = await cancellable(self._open_page(int(account_id)), cancel)
+        succeeded = False
         try:
             await cancellable(mp.attach(refs or [], cancel=cancel), cancel)
             await cancellable(mp.wait_composer(), cancel)
@@ -1479,7 +1694,7 @@ class ProviderHub:
             before = await mp.assistant_count()
             before_user = await mp.user_count()
             await cancellable(mp.send(text), cancel)
-            return await cancellable(
+            reply = await cancellable(
                 mp.wait_text_reply(
                     before,
                     before_user=before_user,
@@ -1488,13 +1703,15 @@ class ProviderHub:
                 ),
                 cancel,
             )
+            succeeded = True
+            return reply
         except BaseException as exc:
             await mp.stop()
             if not isinstance(exc, asyncio.CancelledError):
                 await mp.save_debug(f"account-{account_id}-text-error")
             raise
         finally:
-            await self._release_page(owner, page)
+            await self._release_page(owner, page, mp=mp, reusable=succeeded)
 
     async def _download_media(self, mp: MusePage, url: str, destination: Path, *, proxy: str | None = None, cancel=None) -> Path:
         check_cancel(cancel)
@@ -1579,6 +1796,7 @@ class ProviderHub:
         owner, page, mp = await cancellable(self._open_page(int(account_id)), cancel)
         published = []
         frame_temp = None
+        succeeded = False
         try:
             settings = self.repo.settings()
             keyframe_mode = settings.get("video_keyframe", "off")
@@ -1681,6 +1899,7 @@ class ProviderHub:
             if len(published) != count:
                 raise AppError(f'Muse chỉ trả {len(published)}/{count} kết quả. Các file đã tải được giữ lại.', 'partial_output', 502,
                                {'partial_outputs': published, 'requested': count, 'received': len(published)})
+            succeeded = True
             return published
         except BaseException as exc:
             await mp.stop()
@@ -1696,7 +1915,7 @@ class ProviderHub:
                 if frame_temp:
                     frame_temp.cleanup()
             finally:
-                await self._release_page(owner, page)
+                await self._release_page(owner, page, mp=mp, reusable=succeeded)
 
     async def _muse_cookie_candidates(self) -> list[list[dict]]:
         accounts = [a for a in self.repo.accounts(public=False) if a.get("enabled")]

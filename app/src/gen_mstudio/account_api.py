@@ -95,6 +95,50 @@ def parse_proxy(value: str) -> dict:
             "username": username, "password": password, "status": "unknown"}
 
 
+_META_LOCALE_RE = re.compile(r'"(?:locale|country_code|countryCode)"\s*:\s*"([a-z]{2}_[A-Z]{2})"')
+_META_PROBE_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+}
+
+
+def parse_meta_region(html: str) -> tuple[str, str]:
+    """Infer Meta's IP-detected (country, locale) from Facebook HTML without Accept-Language."""
+    locales = list(dict.fromkeys(_META_LOCALE_RE.findall(html or "")))
+    if not locales:
+        return "", ""
+    non_us = [loc for loc in locales if loc != "en_US"]
+    chosen = non_us[0] if non_us else locales[0]
+    return chosen.split("_", 1)[1].upper(), chosen
+
+
+async def _probe_meta_region(client: httpx.AsyncClient, probe_url: str, *, max_bytes: int = 524288) -> tuple[str, str]:
+    parsed = urlsplit(probe_url)
+    if not (parsed.scheme == "https" or (parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"})):
+        return "", ""
+    try:
+        async with client.stream(
+            "GET",
+            probe_url,
+            headers=_META_PROBE_HEADERS,
+            follow_redirects=True,
+            timeout=httpx.Timeout(10, connect=6),
+        ) as response:
+            if response.status_code != 200:
+                return "", ""
+            raw = bytearray()
+            async for block in response.aiter_bytes():
+                remaining = max_bytes - len(raw)
+                if remaining <= 0:
+                    break
+                raw.extend(block[:remaining])
+                if len(raw) >= max_bytes:
+                    break
+        return parse_meta_region(raw.decode("utf-8", errors="ignore"))
+    except (httpx.HTTPError, ValueError, TypeError):
+        return "", ""
+
+
 def proxy_url(proxy: dict) -> str:
     host = str(proxy["host"])
     host = f"[{host}]" if ":" in host else host
@@ -485,11 +529,17 @@ class AccountsAPI:
         if current is not None:
             self.c.bus.emit("proxy", current)
         started = time.monotonic()
-        result = {"ok": False, "ip": None, "latency_ms": None}
-        endpoint = str(self.repo.settings().get("proxy_test_url") or "https://api.ipify.org?format=json")
+        result = {"ok": False, "ip": None, "latency_ms": None, "meta_country": "", "meta_locale": ""}
+        settings = self.repo.settings()
+        endpoint = str(settings.get("proxy_test_url") or "https://api64.ipify.org?format=json")
         try:
             url = urlsplit(endpoint)
             require(url.scheme == "https" or url.scheme == "http" and url.hostname in {"127.0.0.1", "localhost", "::1"}, "Endpoint kiểm tra proxy phải dùng HTTPS")
+            probe_setting = settings.get("proxy_meta_probe_url")
+            if probe_setting is None:
+                probe_url = "" if url.hostname in {"127.0.0.1", "localhost", "::1"} else "https://www.facebook.com/"
+            else:
+                probe_url = str(probe_setting).strip()
             async with self._proxy_client(proxy=proxy_url(p), timeout=httpx.Timeout(15, connect=8),
                                           follow_redirects=False, trust_env=False) as client:
                 async with client.stream("GET", endpoint) as response:
@@ -501,9 +551,14 @@ class AccountsAPI:
                 value = json.loads(raw)
                 ip = value.get("ip") if isinstance(value, dict) else None
                 ipaddress.ip_address(ip)
-            result.update(ok=True, ip=ip, latency_ms=round((time.monotonic() - started) * 1000))
+                latency_ms = round((time.monotonic() - started) * 1000)
+                meta_country, meta_locale = await _probe_meta_region(client, probe_url) if probe_url else ("", "")
+            result.update(ok=True, ip=ip, latency_ms=latency_ms, meta_country=meta_country, meta_locale=meta_locale)
             if self.repo.proxy(pid, public=False) is not None:
-                self.repo.update("proxies", pid, status="ok", ip=ip, latency_ms=result["latency_ms"], checked_at=time.time())
+                self.repo.update(
+                    "proxies", pid, status="ok", ip=ip, latency_ms=latency_ms,
+                    meta_country=meta_country, meta_locale=meta_locale, checked_at=time.time(),
+                )
         except asyncio.CancelledError:
             if self.repo.proxy(pid, public=False) is not None:
                 self.repo.update("proxies", pid, status="unknown")
@@ -517,7 +572,10 @@ class AccountsAPI:
             else:
                 result["error"] = f"Không kiểm tra được proxy ({type(exc).__name__})"
             if self.repo.proxy(pid, public=False) is not None:
-                self.repo.update("proxies", pid, status="dead", ip=None, latency_ms=None, checked_at=time.time())
+                self.repo.update(
+                    "proxies", pid, status="dead", ip=None, latency_ms=None,
+                    meta_country="", meta_locale="", checked_at=time.time(),
+                )
         finally:
             self._testing_proxies.discard(pid)
             current = self.repo.proxy(pid, public=True)

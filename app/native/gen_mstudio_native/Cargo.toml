@@ -1,0 +1,25 @@
+[package]
+name = "gen_mstudio_native"
+version = "0.2.0"
+edition = "2021"
+description = "Native Rust acceleration extension for Gen-Mstudio"
+
+[lib]
+name = "gen_mstudio_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.25", features = ["extension-module", "abi3-py312"] }
+numpy = "0.25"
+rayon = "1.10"
+cosmic-text = "0.13"
+tiny-skia = "0.11"
+png = "0.17"
+realfft = "3.4"
+rustfft = "6.2"
+num-complex = "0.4"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

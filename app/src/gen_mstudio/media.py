@@ -53,8 +53,11 @@ class MediaService:
         self.ffmpeg = shutil.which("ffmpeg")
         self.ffprobe = shutil.which("ffprobe")
         self._processes: set[asyncio.subprocess.Process] = set()
+        self._speech_worker: Any = None
 
     async def close(self) -> None:
+        if self._speech_worker is not None:
+            await self._speech_worker.close()
         for process in tuple(self._processes):
             await self._stop(process)
 

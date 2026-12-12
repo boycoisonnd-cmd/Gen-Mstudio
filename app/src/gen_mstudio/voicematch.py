@@ -13,6 +13,7 @@ import time
 
 import numpy as np
 
+from ._native import native
 from .errors import require
 from .media import check_cancel
 from .quality import QualityService
@@ -64,18 +65,15 @@ def line_stats(x, span=None):
 def ltas(x, span=None):
     t, voiced, _, _ = voiced_frames(x)
     if span:
-        voiced &= (t >= span[0]) & (t <= span[1])
+        voiced = voiced & (t >= span[0]) & (t <= span[1])
     if voiced.sum() < 15:
         return None
-    frames = np.lib.stride_tricks.sliding_window_view(np.asarray(x, np.float32), 512)[::160][:len(voiced)]
-    spectrum = (abs(np.fft.rfft(frames[voiced] * np.hanning(512), axis=1)) ** 2).mean(axis=0)
-    frequencies = np.fft.rfftfreq(512, 1 / SR)
-    shape = []
-    for center in EQ_BANDS:
-        selected = (frequencies >= center / 1.12246) & (frequencies < center * 1.12246)
-        power = float(spectrum[selected].mean()) if selected.any() else float(np.interp(center, frequencies, spectrum))
-        shape.append(10 * math.log10(power + 1e-12))
-    return [round(float(value), 3) for value in np.asarray(shape) - np.mean(shape)]
+    return native().ltas_f32(
+        np.ascontiguousarray(x, dtype=np.float32),
+        np.ascontiguousarray(voiced, dtype=bool),
+        SR,
+        [float(b) for b in EQ_BANDS],
+    )
 
 
 def eq_targets(shapes):

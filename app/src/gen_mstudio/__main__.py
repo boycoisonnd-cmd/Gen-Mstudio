@@ -50,6 +50,12 @@ def main():
             raise SystemExit('Internal speech worker requires audio, models and optional result path')
         _worker(*sys.argv[2:])
         return
+    if len(sys.argv) >= 2 and sys.argv[1] == '--speech-persistent-worker':
+        from .speechcheck import _persistent_worker
+        if len(sys.argv) != 3:
+            raise SystemExit('Internal persistent speech worker requires models folder')
+        _persistent_worker(sys.argv[2])
+        return
     if len(sys.argv) >= 2 and sys.argv[1] == '--pick-dialog':
         from .file_picker import _worker as _pick_worker
         if len(sys.argv) != 5:

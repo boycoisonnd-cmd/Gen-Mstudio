@@ -14,9 +14,10 @@ import tempfile
 import time
 import copy
 
-from PIL import Image, ImageOps, ImageDraw, ImageFont
+from PIL import Image, ImageOps
 
 from .errors import require
+from ._native import native
 from .recipes import safe_number
 
 
@@ -182,65 +183,40 @@ def text_font_path(text, settings):
 
 async def _raster_track(events, work, *, width, height, duration, settings, cancel):
     """A changing transparent PNG track works with FFmpeg builds without libass."""
-    fonts = {}
+    require(not cancel or not cancel.is_set(), "Đã hủy dựng chữ", "cancelled", 409)
     starts, ends = {}, {}
     for index, event in enumerate(events):
         starts.setdefault(event["start"], []).append(index)
         ends.setdefault(event["end"], []).append(index)
     changes = sorted({0.0, duration, *starts, *ends})
-    active, lines = set(), []
-    for n, start in enumerate(changes[:-1]):
-        if n % 4 == 0:
-            await asyncio.sleep(0)
-            require(not cancel or not cancel.is_set(), "Đã hủy dựng chữ", "cancelled", 409)
-        active.difference_update(ends.get(start, []))
-        active.update(starts.get(start, []))
-        canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        try:
-            draw = ImageDraw.Draw(canvas)
-            for index in sorted(active):
-                event = events[index]
-                size = max(8, int(event["size"]))
-                font_path = text_font_path(event['text'], settings)
-                key = (font_path, size)
-                if key not in fonts:
-                    fonts[key] = ImageFont.truetype(font_path, size) if font_path else ImageFont.load_default(size=size)
-                font = fonts[key]
-                wrapped = []
-                for paragraph in event["text"].splitlines():
-                    line = ""
-                    for char in paragraph:
-                        trial = line + char
-                        if line and draw.textlength(trial, font=font) > width * .9:
-                            wrapped.append(line)
-                            line = char
-                        else:
-                            line = trial
-                    wrapped.append(line)
-                text = "\n".join(wrapped)
-                bounds = draw.multiline_textbbox((0, 0), text, font=font, spacing=max(2, size // 4))
-                text_width, text_height = bounds[2] - bounds[0], bounds[3] - bounds[1]
-                align = event["align"]
-                x = event["x"] if event["x"] is not None else width / 2
-                y = event["y"] if event["y"] is not None else height * .93
-                left = x if align in {4, 7} else x - text_width / 2
-                top = y if align == 7 else y - text_height if align == 2 else y - text_height / 2
-                left, top = max(3, left), max(3, top)
-                if event["background"] or (event["style"] == "Subtitle" and settings.get("subtitle_style") == "box"):
-                    pad = max(3, size // 5)
-                    draw.rounded_rectangle((left-pad, top-pad, left+text_width+pad, top+text_height+pad), radius=pad, fill=(8, 12, 20, 200))
-                color = (255, 230, 40, 255) if event["style"] == "Subtitle" and settings.get("subtitle_style") != "box" else (255, 255, 255, 255)
-                draw.multiline_text((left-bounds[0], top-bounds[1]), text, font=font, fill=color, spacing=max(2, size // 4),
-                                    align="left" if align in {4, 7} else "center", stroke_width=max(1, size // 15), stroke_fill=(0, 0, 0, 255))
-            filename = f"text_{n:06d}.png"
-            canvas.save(work / filename, "PNG")
-        finally:
-            canvas.close()
-        lines.extend([f"file '{filename}'", f"duration {changes[n+1]-start:.8f}"])
-    lines.append(f"file 'text_{len(changes)-2:06d}.png'")
-    concat = work / "text-track.txt"
-    concat.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return concat
+    font_paths = [text_font_path(event["text"], settings) for event in events]
+    native_events = [
+        {
+            "start": float(event["start"]),
+            "end": float(event["end"]),
+            "text": str(event["text"]),
+            "style": str(event.get("style") or "Text"),
+            "x": None if event.get("x") is None else float(event["x"]),
+            "y": None if event.get("y") is None else float(event["y"]),
+            "size": max(8, int(event["size"])),
+            "align": int(event.get("align", 2)),
+            "background": bool(event.get("background", False)),
+            "font_path": font_paths[index],
+        }
+        for index, event in enumerate(events)
+    ]
+    subtitle_style = settings.get("subtitle_style")
+    concat_path = await asyncio.to_thread(
+        native().render_subtitle_track,
+        native_events,
+        [float(c) for c in changes],
+        int(width),
+        int(height),
+        None if subtitle_style is None else str(subtitle_style),
+        str(work),
+    )
+    require(not cancel or not cancel.is_set(), "Đã hủy dựng chữ", "cancelled", 409)
+    return Path(concat_path)
 
 
 async def _segment(media, source, output, *, start, end, speed, size, fps, settings, label="", cues=(), voice=None, cancel=None):

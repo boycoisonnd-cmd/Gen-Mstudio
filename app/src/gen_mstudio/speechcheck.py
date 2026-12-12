@@ -7,10 +7,12 @@ executed in a cancellable process instead of importing target bytecode.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from difflib import SequenceMatcher
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import sys
@@ -22,11 +24,13 @@ import wave
 
 import numpy as np
 
+from ._native import native
 from .config import RESOURCE_DIR
 from .errors import AppError, require
 from .media import check_cancel
 
 SR = 16000
+PERSISTENT_IDLE_TIMEOUT = 300.0
 MODEL_NAME = "sherpa-onnx-zipformer-vi-int8-2025-04-20"
 MODEL_URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{MODEL_NAME}.tar.bz2"
 MODEL_FILES = {
@@ -236,23 +240,9 @@ def voice_class(voice="", gender="", age=None):
 
 def voiced_frames(x):
     x = np.asarray(x, dtype=np.float32)
-    length, hop = 512, 160
-    if len(x) < length:
+    if len(x) < 512:
         return np.zeros(0), np.zeros(0, bool), np.zeros(0), np.zeros(0)
-    frames = np.lib.stride_tricks.sliding_window_view(x, length)[::hop]
-    frames = frames - frames.mean(axis=1, keepdims=True)
-    db = 10 * np.log10((frames ** 2).mean(axis=1) + 1e-12)
-    spectrum = np.fft.rfft(frames * np.hanning(length), 1024)
-    ac = np.fft.irfft(abs(spectrum) ** 2, 1024)[:, :length]
-    lo, hi = SR // 450, SR // 70
-    lag = lo + np.argmax(ac[:, lo:hi], axis=1)
-    peak = ac[np.arange(len(ac)), lag] / (ac[:, 0] + 1e-12)
-    # A continuously speaking cropped clip may have no quiet 20th percentile.
-    floor = float(np.percentile(db, 20))
-    threshold = max(-50., min(floor + 9., float(np.percentile(db, 95)) - 24.))
-    voiced = (db > threshold) & (peak > .42)
-    t = (np.arange(len(frames)) * hop + length / 2) / SR
-    return t, voiced, np.where(voiced, SR / lag, 0.), db
+    return native().voiced_frames_f32(np.ascontiguousarray(x, dtype=np.float32), SR)
 
 
 def speech_spans(x, gap=.35, min_len=.12):
@@ -283,6 +273,234 @@ async def load_audio(media, path, *, span=None, cancel=None, max_seconds=120):
     return np.frombuffer(raw, dtype="<f4").copy()
 
 
+def _use_one_shot(media) -> bool:
+    if os.environ.get("GEN_MSTUDIO_ONE_SHOT_ASR", "").strip().lower() in {"1", "true", "yes"}:
+        return True
+    if not hasattr(media, "_stop") or not hasattr(media, "_processes"):
+        return True
+    if "command" in getattr(media, "__dict__", {}):
+        return True
+    cmd_attr = getattr(type(media), "command", None)
+    if getattr(cmd_attr, "__qualname__", None) != "MediaService.command":
+        return True
+    return False
+
+
+class PersistentSpeechWorker:
+    """Long-lived Sherpa-ONNX worker process reused across ASR requests."""
+
+    def __init__(self, media, *, idle_timeout: float = PERSISTENT_IDLE_TIMEOUT):
+        self._media = media
+        self.idle_timeout = float(idle_timeout)
+        self._lock = asyncio.Lock()
+        self._process: asyncio.subprocess.Process | None = None
+        self._folder: str | None = None
+        self._last_used: float = 0.0
+        self._idle_task: asyncio.Task | None = None
+        self._busy: bool = False
+
+    @property
+    def pid(self) -> int | None:
+        if self._process is not None and self._process.returncode is None:
+            return self._process.pid
+        return None
+
+    @property
+    def running(self) -> bool:
+        return self._process is not None and self._process.returncode is None
+
+    def _cancel_idle_timer(self) -> None:
+        task = self._idle_task
+        self._idle_task = None
+        if task is not None and not task.done():
+            task.cancel()
+
+    def _schedule_idle_timer(self) -> None:
+        self._cancel_idle_timer()
+        if self.idle_timeout <= 0 or not self.running:
+            return
+        timeout = self.idle_timeout
+
+        async def _reap() -> None:
+            try:
+                await asyncio.sleep(timeout)
+            except asyncio.CancelledError:
+                return
+            if self._busy:
+                return
+            async with self._lock:
+                if not self._busy and self.running and (time.monotonic() - self._last_used) >= self.idle_timeout:
+                    await self._stop_process(graceful=True)
+
+        self._idle_task = asyncio.create_task(_reap())
+
+    async def _stop_process(self, *, graceful: bool = False) -> None:
+        proc = self._process
+        self._process = None
+        self._folder = None
+        if proc is None:
+            return
+        try:
+            if graceful and proc.returncode is None and proc.stdin is not None and not proc.stdin.is_closing():
+                with contextlib.suppress(OSError, ConnectionError):
+                    proc.stdin.write(b'{"cmd":"quit"}\n')
+                    await proc.stdin.drain()
+                    proc.stdin.close()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(proc.wait(), 1.5)
+            if proc.returncode is None:
+                await self._media._stop(proc)
+        finally:
+            if proc.stdin is not None and not proc.stdin.is_closing():
+                with contextlib.suppress(OSError):
+                    proc.stdin.close()
+            self._media._processes.discard(proc)
+
+    async def _ensure_started(self, folder: str) -> tuple[asyncio.subprocess.Process, bool]:
+        reused = False
+        if self._process is not None:
+            if self._process.returncode is not None or self._folder != folder:
+                await self._stop_process(graceful=self._process.returncode is None)
+            else:
+                reused = True
+        if self._process is None:
+            env = os.environ.copy()
+            env.setdefault("PYTHONUTF8", "1")
+            env.setdefault("PYTHONIOENCODING", "utf-8")
+            proc = await asyncio.create_subprocess_exec(
+                *persistent_worker_argv(folder),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                start_new_session=os.name == "posix",
+                limit=4 * 1024 * 1024,
+                env=env,
+            )
+            self._process = proc
+            self._folder = folder
+            self._media._processes.add(proc)
+        return self._process, reused
+
+    async def _acquire_lock(self, cancel: asyncio.Event | None) -> None:
+        check_cancel(cancel)
+        if cancel is None:
+            await self._lock.acquire()
+            return
+        acq = asyncio.create_task(self._lock.acquire())
+        stopper = asyncio.create_task(cancel.wait())
+        try:
+            done, _ = await asyncio.wait({acq, stopper}, return_when=asyncio.FIRST_COMPLETED)
+            if stopper in done:
+                if acq in done:
+                    self._lock.release()
+                else:
+                    acq.cancel()
+                    await asyncio.gather(acq, return_exceptions=True)
+                check_cancel(cancel)
+        finally:
+            if not stopper.done():
+                stopper.cancel()
+            await asyncio.gather(stopper, return_exceptions=True)
+
+    async def _exchange(self, proc: asyncio.subprocess.Process, raw_req: bytes, *,
+                        cancel: asyncio.Event | None, timeout: float, output_limit: int) -> dict | None:
+        assert proc.stdin is not None and proc.stdout is not None
+        try:
+            proc.stdin.write(raw_req)
+            await proc.stdin.drain()
+        except (OSError, ConnectionError):
+            await self._stop_process(graceful=False)
+            return None
+
+        deadline = time.monotonic() + timeout
+        seen_bytes = 0
+        marker = "SPEECH_RESULT:"
+        stopper = asyncio.create_task(cancel.wait()) if cancel is not None else None
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    await self._stop_process(graceful=False)
+                    raise AppError("Xử lý media vượt thời gian chờ", "media_timeout", 504)
+                reader = asyncio.create_task(proc.stdout.readline())
+                waits = {reader, *([stopper] if stopper else [])}
+                try:
+                    done, _ = await asyncio.wait(waits, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
+                    if not done:
+                        reader.cancel()
+                        await asyncio.gather(reader, return_exceptions=True)
+                        await self._stop_process(graceful=False)
+                        raise AppError("Xử lý media vượt thời gian chờ", "media_timeout", 504)
+                    if stopper is not None and stopper in done:
+                        reader.cancel()
+                        await asyncio.gather(reader, return_exceptions=True)
+                        await self._stop_process(graceful=False)
+                        check_cancel(cancel)
+                    line = reader.result()
+                except asyncio.CancelledError:
+                    reader.cancel()
+                    await asyncio.gather(reader, return_exceptions=True)
+                    await asyncio.shield(self._stop_process(graceful=False))
+                    raise
+                if not line:
+                    await self._stop_process(graceful=False)
+                    if seen_bytes == 0:
+                        return None
+                    raise AppError("Bộ nhận dạng dừng đột ngột", "speech_inference_failed", 502)
+                seen_bytes += len(line)
+                if seen_bytes > output_limit:
+                    await self._stop_process(graceful=False)
+                    raise AppError("Công cụ media xuất quá nhiều dữ liệu chẩn đoán", "media_output_limit", 502,
+                                   {"max_output_bytes": output_limit})
+                text = line.decode("utf-8", "replace").rstrip("\r\n")
+                if text.startswith(marker):
+                    data = json.loads(text[len(marker):])
+                    if isinstance(data, dict) and data.get("error"):
+                        raise AppError(str(data["error"]), str(data.get("code") or "speech_inference_failed"), 502)
+                    self._last_used = time.monotonic()
+                    return data
+        finally:
+            if stopper is not None:
+                stopper.cancel()
+                await asyncio.gather(stopper, return_exceptions=True)
+
+    async def request(self, folder, payload: dict, *, cancel: asyncio.Event | None = None,
+                      timeout: float = 120.0, output_limit: int = 4 * 1024 * 1024) -> dict:
+        target_folder = str(Path(folder).expanduser().resolve())
+        raw_req = (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
+        await self._acquire_lock(cancel)
+        try:
+            self._busy = True
+            self._cancel_idle_timer()
+            check_cancel(cancel)
+            proc, reused = await self._ensure_started(target_folder)
+            result = await self._exchange(proc, raw_req, cancel=cancel, timeout=timeout, output_limit=output_limit)
+            if result is None and reused:
+                check_cancel(cancel)
+                proc, _ = await self._ensure_started(target_folder)
+                result = await self._exchange(proc, raw_req, cancel=cancel, timeout=timeout, output_limit=output_limit)
+            require(result is not None, "Bộ nhận dạng dừng đột ngột", "speech_inference_failed", 502)
+            return result
+        finally:
+            self._busy = False
+            if self.running:
+                self._schedule_idle_timer()
+            self._lock.release()
+
+    async def close(self) -> None:
+        self._cancel_idle_timer()
+        async with self._lock:
+            await self._stop_process(graceful=True)
+
+
+def _get_speech_worker(media) -> PersistentSpeechWorker:
+    worker = getattr(media, "_speech_worker", None)
+    if worker is None:
+        worker = PersistentSpeechWorker(media)
+        media._speech_worker = worker
+    return worker
+
+
 async def transcribe_batch(media, clips, output_dir, *, folder=MODEL_FOLDER, cancel=None):
     """Transcribe multiple PCM float32 clips in a single Sherpa worker process (loads ONNX once)."""
     require(model_ready(folder), "Chưa cài mô hình nhận dạng tiếng Việt; tải bộ ASR hoặc chọn speech_provider=muse", "speech_model_required", 409)
@@ -297,30 +515,33 @@ async def transcribe_batch(media, clips, output_dir, *, folder=MODEL_FOLDER, can
                 target.setparams((1, 2, SR, 0, "NONE", "not compressed"))
                 target.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
             files.append(str(wav_path))
-        manifest = Path(temp) / "batch.json"
-        manifest.write_text(json.dumps({"files": files}), encoding="utf-8")
-        if not hasattr(media, "_speech_slots"):
-            media._speech_slots = asyncio.Semaphore(2)
-        while media._speech_slots.locked():
-            check_cancel(cancel)
-            await asyncio.sleep(.1)
-        check_cancel(cancel)
-        await media._speech_slots.acquire()
-        try:
-            check_cancel(cancel)
-            result_file = Path(temp) / "result.json"
-            raw = await media.command(worker_argv(manifest, folder, result_file), cancel=cancel, timeout=300, output_limit=4 * 1024 * 1024)
-        finally:
-            media._speech_slots.release()
-        if getattr(sys, "frozen", False):
-            require(result_file.is_file() and result_file.stat().st_size <= 4 * 1024 * 1024,
-                    "Bộ nhận dạng đóng gói không trả file kết quả", "speech_inference_failed", 502)
-            data = json.loads(result_file.read_text(encoding="utf-8"))
+        if not _use_one_shot(media):
+            data = await _get_speech_worker(media).request(folder, {"files": files}, cancel=cancel, timeout=300, output_limit=4 * 1024 * 1024)
         else:
-            marker = "SPEECH_RESULT:"
-            lines = [line[len(marker):] for line in raw.decode("utf-8", "replace").splitlines() if line.startswith(marker)]
-            require(bool(lines), "Bộ nhận dạng không trả kết quả", "speech_inference_failed", 502)
-            data = json.loads(lines[-1])
+            manifest = Path(temp) / "batch.json"
+            manifest.write_text(json.dumps({"files": files}), encoding="utf-8")
+            if not hasattr(media, "_speech_slots"):
+                media._speech_slots = asyncio.Semaphore(2)
+            while media._speech_slots.locked():
+                check_cancel(cancel)
+                await asyncio.sleep(.1)
+            check_cancel(cancel)
+            await media._speech_slots.acquire()
+            try:
+                check_cancel(cancel)
+                result_file = Path(temp) / "result.json"
+                raw = await media.command(worker_argv(manifest, folder, result_file), cancel=cancel, timeout=300, output_limit=4 * 1024 * 1024)
+            finally:
+                media._speech_slots.release()
+            if getattr(sys, "frozen", False):
+                require(result_file.is_file() and result_file.stat().st_size <= 4 * 1024 * 1024,
+                        "Bộ nhận dạng đóng gói không trả file kết quả", "speech_inference_failed", 502)
+                data = json.loads(result_file.read_text(encoding="utf-8"))
+            else:
+                marker = "SPEECH_RESULT:"
+                lines = [line[len(marker):] for line in raw.decode("utf-8", "replace").splitlines() if line.startswith(marker)]
+                require(bool(lines), "Bộ nhận dạng không trả kết quả", "speech_inference_failed", 502)
+                data = json.loads(lines[-1])
         items = data.get("items")
         require(isinstance(items, list) and len(items) == len(clips), "Kết quả nhận dạng batch không khớp số đoạn", "speech_inference_failed", 502)
         return items
@@ -335,6 +556,8 @@ async def transcribe(media, samples, output_dir, *, folder=MODEL_FOLDER, cancel=
         with wave.open(str(audio), "wb") as target:
             target.setparams((1, 2, SR, 0, "NONE", "not compressed"))
             target.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+        if not _use_one_shot(media):
+            return await _get_speech_worker(media).request(folder, {"file": str(audio)}, cancel=cancel, timeout=120, output_limit=1024 * 1024)
         if not hasattr(media, "_speech_slots"):
             media._speech_slots = asyncio.Semaphore(2)
         while media._speech_slots.locked():
@@ -362,6 +585,12 @@ def worker_argv(audio, folder, result_path=None):
     if getattr(sys, "frozen", False):
         return [sys.executable, "--speech-worker", str(audio), str(folder), str(result_path or Path(audio).with_suffix(".speech-result.json"))]
     return [sys.executable, "-m", "gen_mstudio.speechcheck", "--worker", str(audio), str(folder)]
+
+
+def persistent_worker_argv(folder):
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--speech-persistent-worker", str(folder)]
+    return [sys.executable, "-m", "gen_mstudio.speechcheck", "--persistent-worker", str(folder)]
 
 
 async def check_speech(media, providers, clip_path, expected_lines, settings, output_dir, cancel=None):
@@ -448,13 +677,25 @@ def _decode_wav(rec, wav_path):
     return {"text": result.text, "tokens": list(result.tokens), "timestamps": list(result.timestamps)}
 
 
-def _worker(audio, folder, result_path=None):
+def _create_recognizer(folder):
     import sherpa_onnx
     require(model_ready(folder), "Missing ASR model")
     folder = Path(folder)
-    rec = sherpa_onnx.OfflineRecognizer.from_transducer(encoder=str(folder / next(n for n in MODEL_FILES if n.startswith("encoder"))),
-        decoder=str(folder / next(n for n in MODEL_FILES if n.startswith("decoder"))), joiner=str(folder / next(n for n in MODEL_FILES if n.startswith("joiner"))),
-        tokens=str(folder / "tokens.txt"), num_threads=2, sample_rate=SR, feature_dim=80, decoding_method="greedy_search", model_type="zipformer")
+    return sherpa_onnx.OfflineRecognizer.from_transducer(
+        encoder=str(folder / next(n for n in MODEL_FILES if n.startswith("encoder"))),
+        decoder=str(folder / next(n for n in MODEL_FILES if n.startswith("decoder"))),
+        joiner=str(folder / next(n for n in MODEL_FILES if n.startswith("joiner"))),
+        tokens=str(folder / "tokens.txt"),
+        num_threads=2,
+        sample_rate=SR,
+        feature_dim=80,
+        decoding_method="greedy_search",
+        model_type="zipformer",
+    )
+
+
+def _worker(audio, folder, result_path=None):
+    rec = _create_recognizer(folder)
     audio_path = Path(audio)
     if audio_path.suffix.lower() == ".json":
         manifest = json.loads(audio_path.read_text(encoding="utf-8"))
@@ -469,6 +710,42 @@ def _worker(audio, folder, result_path=None):
         print("SPEECH_RESULT:" + value)
 
 
+def _persistent_worker(folder):
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    rec = _create_recognizer(folder)
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+            if not isinstance(req, dict):
+                raise ValueError("Invalid ASR worker request")
+            cmd = req.get("cmd")
+            if cmd == "ping":
+                payload = {"ok": True, "pid": os.getpid()}
+            elif cmd == "quit":
+                print("SPEECH_RESULT:" + json.dumps({"ok": True, "quit": True}, ensure_ascii=False), flush=True)
+                break
+            elif "files" in req:
+                items = [_decode_wav(rec, item) for item in (req.get("files") or [])]
+                payload = {"items": items}
+            elif "file" in req:
+                payload = _decode_wav(rec, req["file"])
+            else:
+                raise ValueError("Unknown ASR worker command")
+        except Exception as exc:
+            payload = {"error": str(exc), "code": getattr(exc, "code", "speech_inference_failed")}
+        print("SPEECH_RESULT:" + json.dumps(payload, ensure_ascii=False), flush=True)
+
+
 if __name__ == "__main__":
-    require(len(sys.argv) == 4 and sys.argv[1] == "--worker", "Internal speech worker arguments required")
-    _worker(sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 3 and sys.argv[1] == "--persistent-worker":
+        _persistent_worker(sys.argv[2])
+    elif len(sys.argv) == 4 and sys.argv[1] == "--worker":
+        _worker(sys.argv[2], sys.argv[3])
+    else:
+        require(False, "Internal speech worker arguments required")

@@ -16,6 +16,7 @@ import wave
 
 from PIL import Image, ImageOps
 
+from ._native import native
 from .errors import AppError, require
 from .media import check_cancel, file_url
 from .models import ModelStore
@@ -43,10 +44,8 @@ def torso_box(face, size):
 
 def color_histogram(image):
     import numpy as np
-    hsv = np.asarray(image.convert("HSV").resize((64, 64)), dtype=np.int32).reshape(-1, 3)
-    bins = hsv * np.array([12, 4, 4]) // 256
-    counts = np.bincount(bins[:, 0] * 16 + bins[:, 1] * 4 + bins[:, 2], minlength=192)
-    return counts / max(1, counts.sum())
+    resized = image.convert("RGB").resize((64, 64))
+    return np.asarray(native().color_histogram_rgb(resized.tobytes()), dtype=np.float64)
 
 
 def normalize_spans(lines, duration):
@@ -77,42 +76,24 @@ def speech_signal_stats(samples, sample_rate=16000):
     import numpy as np
     if len(samples) < 400:
         return {"voiced_seconds_estimate": 0, "voiced_fraction_estimate": 0}
-    frames = np.lib.stride_tricks.sliding_window_view(samples, 400)[::160].copy()
-    frames -= frames.mean(axis=1, keepdims=True)
-    frames *= np.hanning(400)
-    power = abs(np.fft.rfft(frames, n=1024)) ** 2
-    correlation = np.fft.irfft(power, n=1024)[:, :400]
-    periodicity = correlation[:, 40:321].max(axis=1) / np.maximum(correlation[:, 0], 1e-10)
-    density = power / np.maximum(power.sum(axis=1, keepdims=True), 1e-12)
-    entropy = -(density * np.log(np.maximum(density, 1e-15))).sum(axis=1) / np.log(density.shape[1])
-    voiced = (periodicity > .25) & (entropy > .35) & (np.sqrt((frames * frames).mean(axis=1)) > .001)
-    return {"voiced_seconds_estimate": round(float(voiced.sum()) * 160 / sample_rate, 3),
-            "voiced_fraction_estimate": round(float(voiced.mean()), 4),
-            "median_spectral_entropy": round(float(np.median(entropy)), 4),
-            "median_periodicity": round(float(np.median(periodicity)), 4)}
+    arr = np.ascontiguousarray(samples, dtype=np.float64)
+    voiced_s, voiced_frac, med_ent, med_per = native().speech_signal_stats_f32(arr, int(sample_rate))
+    return {"voiced_seconds_estimate": round(float(voiced_s), 3),
+            "voiced_fraction_estimate": round(float(voiced_frac), 4),
+            "median_spectral_entropy": round(float(med_ent), 4),
+            "median_periodicity": round(float(med_per), 4)}
 
 
 def stft(signal, n_fft=1024, hop=256):
     import numpy as np
-    padded = np.pad(np.asarray(signal, dtype=np.float64), (n_fft // 2, n_fft // 2))
-    count = max(1, 1 + math.ceil((len(padded) - n_fft) / hop))
-    padded = np.pad(padded, (0, max(0, (count - 1) * hop + n_fft - len(padded))))
-    frames = np.lib.stride_tricks.sliding_window_view(padded, n_fft)[::hop][:count]
-    return np.fft.rfft(frames * np.hanning(n_fft), axis=1)
+    arr = np.ascontiguousarray(signal, dtype=np.float64)
+    return native().stft_f32(arr, int(n_fft), int(hop))
 
 
 def istft(spectrum, length, n_fft=1024, hop=256):
     import numpy as np
-    window = np.hanning(n_fft)
-    frames = np.fft.irfft(spectrum, n=n_fft, axis=1) * window
-    size = (len(frames) - 1) * hop + n_fft
-    signal, weights = np.zeros(size), np.zeros(size)
-    for index, frame in enumerate(frames):
-        start = index * hop
-        signal[start:start + n_fft] += frame
-        weights[start:start + n_fft] += window * window
-    signal = np.divide(signal, weights, out=np.zeros_like(signal), where=weights > 1e-10)
-    return signal[n_fft // 2:n_fft // 2 + length]
+    spec = np.ascontiguousarray(spectrum, dtype=np.complex128)
+    return native().istft_f32(spec, int(length), int(n_fft), int(hop))
 
 
 def spectral_dialogue(signal, sample_rate, spans, *, offset=0, cancel=None):
@@ -123,32 +104,22 @@ def spectral_dialogue(signal, sample_rate, spans, *, offset=0, cancel=None):
     """
     import numpy as np
     check_cancel(cancel)
-    spec = stft(signal)
-    magnitude = np.abs(spec)
-    times = offset + np.arange(len(spec)) * 256 / sample_rate
-    speech = np.zeros(len(spec), dtype=bool)
-    for start, end in spans:
-        speech |= (times >= start - .08) & (times <= end + .12)
-    quiet = ~speech
-    if quiet.sum() < max(20, int(.35 * sample_rate / 256)):
-        return None, {"reason": "quiet_context_missing", "quiet_seconds": float(quiet.sum() * 256 / sample_rate)}
-    background = np.median(magnitude[quiet], axis=0)
-    excess = np.maximum(magnitude * magnitude - (1.3 * background) ** 2, 0)
-    mask = excess / (excess + background * background + 1e-12)
-    frequencies = np.fft.rfftfreq(1024, 1 / sample_rate)
-    mask[:, (frequencies < 80) | (frequencies > min(7900, sample_rate / 2))] = 0
-    mask[~speech] = 0
-    voice = istft(spec * mask, len(signal))
+    arr = np.ascontiguousarray(signal, dtype=np.float64)
+    span_pairs = [(float(s), float(e)) for s, e in spans]
+    voice, quiet_seconds, mean_speech_mask = native().spectral_dialogue_f32(arr, int(sample_rate), span_pairs, float(offset))
     check_cancel(cancel)
-    return voice, {"quiet_seconds": round(float(quiet.sum() * 256 / sample_rate), 3),
-                   "mean_speech_mask": round(float(mask[speech].mean()), 5) if speech.any() else 0}
+    if voice is None:
+        return None, {"reason": "quiet_context_missing", "quiet_seconds": float(quiet_seconds)}
+    return voice, {"quiet_seconds": round(float(quiet_seconds), 3),
+                   "mean_speech_mask": round(float(mean_speech_mask), 5)}
 
 
 class QualityService:
     def __init__(self, paths, media, *, models=None):
         self.paths, self.media = paths, media
         self.models = models or ModelStore(paths)
-        self._lock = threading.RLock()
+        self._face_lock = threading.RLock()
+        self._speaker_lock = threading.RLock()
         self._detector = self._recognizer = self._speaker = None
 
     async def _cpu(self, fn, *, cancel=None):
@@ -215,7 +186,7 @@ class QualityService:
     async def compare_faces(self, reference, candidate, *, cancel=None):
         method = "yunet_sface_cosine"
         def run():
-            with self._lock:
+            with self._face_lock:
                 _, refs = self._faces(reference, cancel=cancel)
                 _, faces = self._faces(candidate, cancel=cancel)
                 if len(refs) != 1:
@@ -252,7 +223,7 @@ class QualityService:
         if want not in refs or len(refs) < 2:
             return unknown(method, "outfit_references_insufficient")
         def run():
-            with self._lock:
+            with self._face_lock:
                 signatures = {}
                 for oid, path in refs.items():
                     image, faces = self._faces(path, cancel=cancel)
@@ -356,7 +327,7 @@ class QualityService:
             if suitability["voiced_seconds_estimate"] < .35 or suitability["voiced_fraction_estimate"] < .08:
                 return unknown(method, "speech_evidence_insufficient", **facts)
             def run():
-                with self._lock:
+                with self._speaker_lock:
                     return self._speaker_embedding(samples, cancel)
             embedding = await self._cpu(run, cancel=cancel)
             if embedding is None:

@@ -1,6 +1,6 @@
 # Gen-Mstudio
 
-Ứng dụng desktop tạo và sản xuất ảnh/video AI bằng Python (Starlette + Playwright + FFmpeg), hỗ trợ quản lý đa tài khoản, hàng đợi tự động, lồng tiếng (Dub), kiểm tra chất lượng (QA) và tích hợp MCP Server (49 tools).
+Ứng dụng desktop tạo và sản xuất ảnh/video AI bằng Python (Starlette + Playwright + FFmpeg) kết hợp extension Rust (`gen_mstudio_native` qua PyO3 cho render phụ đề đa luồng & DSP âm thanh), hỗ trợ quản lý đa tài khoản, hàng đợi tự động, lồng tiếng (Dub), kiểm tra chất lượng (QA), persistent ASR worker và tích hợp MCP Server (49 tools).
 
 ## Tính năng chính
 
@@ -17,9 +17,10 @@
 ## Yêu cầu hệ thống
 
 - **Python 3.14**
+- **Rust toolchain (`rustc`, `cargo`)** và **`maturin`** (để biên dịch extension `gen_mstudio_native`; trên Windows cần Visual Studio Build Tools C++)
 - **Google Chrome** (mặc định) hoặc **Microsoft Edge**
 - **FFmpeg** và **ffprobe** có trong `PATH`
-- **yt-dlp** (nếu tải video từ link nền tảng trong tab Styles)
+- **yt-dlp** (tùy chọn, nếu tải video từ link nền tảng trong tab Styles)
 - **Codex CLI** (tùy chọn, cho tab Codex)
 
 ## Cài đặt & chạy nhanh
@@ -50,6 +51,26 @@ python3.14 -m venv .venv
 .venv/bin/python -m gen_mstudio
 ```
 
+### Biên dịch Rust Native Extension (`gen_mstudio_native`, bắt buộc)
+
+Sau khi tạo `.venv` và cài gói Python, biên dịch extension Rust (render phụ đề PNG song song & DSP âm thanh) vào `.venv`:
+
+- **Windows (PowerShell):**
+  ```powershell
+  cd app
+  .\.venv\Scripts\python.exe -m pip install maturin
+  $env:PYO3_USE_ABI3_FORWARD_COMPATIBILITY = "1"
+  cd native\gen_mstudio_native
+  ..\..\.venv\Scripts\maturin.exe develop --release
+  ```
+- **macOS / Linux:**
+  ```bash
+  cd app
+  .venv/bin/python -m pip install maturin
+  cd native/gen_mstudio_native
+  PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 ../../.venv/bin/maturin develop --release
+  ```
+
 ### Tải model ONNX (QA / ASR)
 
 Các file model ONNX dung lượng lớn không lưu trong Git. Sau khi clone, chạy lệnh sau trong thư mục `app/`:
@@ -61,4 +82,4 @@ Script sẽ kiểm tra SHA-256 cho từng model.
 
 ## Cấu trúc thư mục
 
-- `app/` — Mã nguồn chính (`src/gen_mstudio/`), giao diện web, tài nguyên, bộ kiểm thử (`tests/`) và script build/run. Xem chi tiết trong [app/README.md](app/README.md).
+- `app/` — Mã nguồn chính (`src/gen_mstudio/`), Rust native extension (`native/gen_mstudio_native/`), giao diện web, tài nguyên, bộ kiểm thử (`tests/`) và script build/run. Xem chi tiết trong [app/README.md](app/README.md).

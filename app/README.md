@@ -1,6 +1,6 @@
 # Gen-Mstudio App
 
-Ứng dụng desktop Python/PyInstaller với giao diện web HTML/CSS/JavaScript, backend Starlette và Playwright điều khiển Chrome/Edge.
+Ứng dụng desktop Python/PyInstaller với giao diện web HTML/CSS/JavaScript, backend Starlette, extension Rust (`gen_mstudio_native` qua PyO3) cho render phụ đề PNG đa luồng & DSP âm thanh, persistent ASR worker (Sherpa-ONNX) và Playwright điều khiển Chrome/Edge.
 
 ## Chạy ứng dụng
 
@@ -38,10 +38,28 @@ Trên Windows, thay `.venv/bin/python` bằng `.venv\Scripts\python.exe` hoặc 
 ## Yêu cầu môi trường
 
 - Python 3.14
+- Rust toolchain (`rustc`, `cargo`) + `maturin` (bắt buộc để biên dịch `native/gen_mstudio_native`; trên Windows cần Visual Studio Build Tools C++)
 - Google Chrome (mặc định) hoặc Microsoft Edge (`browser_channel=msedge` trong Cài đặt)
 - FFmpeg & ffprobe trong `PATH`
 - `yt-dlp` (tùy chọn, dùng cho link video)
 - Codex CLI (tùy chọn, dùng cho tab Codex)
+
+### Biên dịch Rust Native Extension (`gen_mstudio_native`)
+
+```powershell
+# Windows (PowerShell, chạy trong thư mục app/)
+.\.venv\Scripts\python.exe -m pip install maturin
+$env:PYO3_USE_ABI3_FORWARD_COMPATIBILITY = "1"
+Push-Location native\gen_mstudio_native
+..\..\.venv\Scripts\maturin.exe develop --release
+Pop-Location
+```
+
+```bash
+# macOS / Linux (chạy trong thư mục app/)
+.venv/bin/python -m pip install maturin
+(cd native/gen_mstudio_native && PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 ../../.venv/bin/maturin develop --release)
+```
 
 ### Tải model QA / ASR
 
@@ -78,6 +96,13 @@ uv sync --locked
 
 # Chạy toàn bộ unit/integration tests
 .venv/bin/python -m pytest -q
+
+# Chạy E2E kiểm tra Rust native & live HTTP server
+.venv/bin/python tools/e2e_verify_native.py
+.venv/bin/python tools/e2e_live_http.py
+
+# Benchmark Rust native (phụ đề & DSP)
+.venv/bin/python tools/bench_native.py
 
 # Build wheel
 uv build --wheel
